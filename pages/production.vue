@@ -295,7 +295,7 @@ const WIDE = 'grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-4
             <NuxtLink
               v-for="b in col.rows"
               :key="b.id"
-              :to="`/batches/${b.id}`"
+              :to="{ path: `/batches/${b.id}`, query: { from: route.fullPath } }"
               class="block rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/60 hover:bg-accent/50"
             >
               <div class="flex items-center justify-between gap-2">

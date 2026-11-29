@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { batchFilterParams } from '~/utils/batchFilters'
+import { batchFilterParams, batchFiltersFromQuery, batchFiltersToQuery } from '~/utils/batchFilters'
 import { useBatchFilterOptions } from '~/composables/useBatchFilterOptions'
 import { usePersistedFilters } from '~/composables/usePersistedFilters'
 import { batchesApi } from '~/services/api'
@@ -55,6 +55,49 @@ usePersistedFilters('batches', filters)
 // Bản lưu trước 27/11 dùng mã cũ (PENDING = "Chờ xử lý" chưa đủ file, QC_PASSED =
 // "Đã QC" chưa bàn giao hết, HANDED_OVER, FILES_READY…): đổi sang chặng cùng nghĩa.
 filters.status = stagesFromQuery(filters.status, BATCH_LIST_LEGACY)
+
+// ---- Bộ lọc <-> URL (Nghĩa 29/11) ------------------------------------------------
+// Bộ lọc + trang + số dòng/trang nằm trên URL (?status=…&seller_id=…&page=2): mở chi tiết
+// rồi vuốt Back / bấm "← Về danh sách batch" là về đúng danh sách đang xem. URL có
+// khoá lọc thì URL thắng bản nhớ trong sessionStorage.
+const route = useRoute()
+const router = useRouter()
+function listQuery(): Record<string, string> {
+  const q = batchFiltersToQuery(filters)
+  if (filters.overdue) q.overdue = '1'
+  if (filters.page > 1) q.page = String(filters.page)
+  if (filters.page_size !== 20) q.page_size = String(filters.page_size)
+  return q
+}
+{
+  const qs = route.query
+  const parsed = batchFiltersFromQuery(qs)
+  const { q: _q, status, ...fields } = parsed
+  const hasUrl = Boolean(Object.keys(fields).length || status.length || qs.overdue || qs.page || qs.page_size)
+  if (hasUrl) {
+    Object.assign(filters, {
+      material_id: '', priority: '', batch_id: '', sku: '', code: '', seller_id: [], store_order: '',
+      date_from: '', date_to: '', overdue: false, page: 1, page_size: 20,
+    }, fields)
+    filters.status = stagesFromQuery(status, BATCH_LIST_LEGACY)
+    filters.overdue = qs.overdue === '1'
+    const pg = Number(Array.isArray(qs.page) ? qs.page[0] : qs.page)
+    if (Number.isInteger(pg) && pg > 1) filters.page = pg
+    const ps = Number(Array.isArray(qs.page_size) ? qs.page_size[0] : qs.page_size)
+    if (Number.isInteger(ps) && ps >= 1 && ps <= 200) filters.page_size = ps
+  }
+}
+watch(
+  () => JSON.stringify(listQuery()),
+  (cur) => {
+    if (router.currentRoute.value.path !== '/batches') return
+    if (cur === JSON.stringify(route.query)) return
+    router.replace({ query: JSON.parse(cur) })
+  },
+  { immediate: true },
+)
+// Đường dẫn chi tiết kèm nguồn: trang chi tiết dùng ?from= để quay về đúng danh sách.
+const detailLink = (id: number | string) => `/batches/${id}?from=${encodeURIComponent(route.fullPath)}`
 
 // Ô Trạng thái dùng CHUNG bộ chặng với Bảng sản xuất (utils/batchStages.ts, Nghĩa
 // 27/11): 11 chặng loại trừ nhau, cùng nhãn + màu, lọc ở server bằng ?stage= (OR
@@ -291,7 +334,7 @@ async function autoCreateBatches() {
               <tr
                 v-for="b in rows"
                 :key="b.id"
-                v-bind="rowLinkAttrs(`/batches/${b.id}`)"
+                v-bind="rowLinkAttrs(detailLink(b.id))"
                 class="hover:bg-muted"
                 :class="{ 'bg-rose-50/40 dark:bg-rose-500/5': isBatchOverdue(b) }"
               >

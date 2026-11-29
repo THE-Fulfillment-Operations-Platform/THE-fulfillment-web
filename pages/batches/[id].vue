@@ -18,6 +18,14 @@ import { refreshActionCounts } from '~/composables/useActionCounts'
 
 const route = useRoute()
 const id = route.params.id as string
+// Nguồn mở trang: ?from=<URL đầy đủ của trang nguồn kèm bộ lọc> (Bảng sản xuất hoặc
+// Batch sản xuất). Chỉ nhận đường dẫn nội bộ /production hoặc /batches (chặn
+// open-redirect kiểu //evil.com, /batches/123…); không biết nguồn thì về danh sách batch.
+const backTo = computed(() => {
+  const from = Array.isArray(route.query.from) ? route.query.from[0] : route.query.from
+  return typeof from === 'string' && /^\/(production|batches)(\?|$)/.test(from) ? from : '/batches'
+})
+const backLabel = computed(() => (backTo.value.startsWith('/production') ? '← Về bảng sản xuất' : '← Về danh sách batch'))
 const auth = useAuthStore()
 const toast = useToastStore()
 
@@ -809,7 +817,7 @@ async function printLabels() {
 <template>
   <div>
     <div class="mb-4 flex items-center gap-4">
-      <NuxtLink to="/batches" class="text-sm text-primary hover:underline">← Về danh sách batch</NuxtLink>
+      <NuxtLink :to="backTo" class="text-sm text-primary hover:underline">{{ backLabel }}</NuxtLink>
     </div>
 
     <!-- Chỉ blank cả trang ở lần tải đầu; reload sau thao tác giữ nguyên nội dung
@@ -1009,7 +1017,7 @@ async function printLabels() {
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
-            <div v-for="row in linkRows" :key="row.kind" class="rounded-lg border border-border p-4">
+            <div v-for="row in linkRows" :key="row.kind" class="min-w-0 rounded-lg border border-border p-4">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-foreground">{{ row.label }}</p>
                 <a
@@ -1017,7 +1025,7 @@ async function printLabels() {
                   :href="row.link.url"
                   target="_blank"
                   rel="noopener"
-                  class="mt-1 block truncate text-sm text-primary hover:underline"
+                  class="mt-1 block break-all text-sm text-primary hover:underline [overflow-wrap:anywhere]"
                   :title="row.link.url"
                 >
                   {{ row.link.url }}
@@ -1210,7 +1218,7 @@ async function printLabels() {
           <p v-if="pairPrintUrl && !printUrlValid" class="mt-1 text-xs text-red-600 dark:text-red-400">
             Link phải bắt đầu bằng http:// hoặc https://
           </p>
-          <p v-else-if="currentPrintUrl" class="mt-1 truncate text-[11px] text-muted-foreground" :title="currentPrintUrl">
+          <p v-else-if="currentPrintUrl" class="mt-1 break-all text-[11px] text-muted-foreground" :title="currentPrintUrl">
             Hiện tại: {{ currentPrintUrl }}
           </p>
         </div>
@@ -1227,7 +1235,7 @@ async function printLabels() {
           <p v-if="pairCutUrl && !cutUrlValid" class="mt-1 text-xs text-red-600 dark:text-red-400">
             Link phải bắt đầu bằng http:// hoặc https://
           </p>
-          <p v-else-if="currentCutUrl" class="mt-1 truncate text-[11px] text-muted-foreground" :title="currentCutUrl">
+          <p v-else-if="currentCutUrl" class="mt-1 break-all text-[11px] text-muted-foreground" :title="currentCutUrl">
             Hiện tại: {{ currentCutUrl }}
           </p>
         </div>
