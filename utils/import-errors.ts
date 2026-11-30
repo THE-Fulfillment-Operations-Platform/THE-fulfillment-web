@@ -163,12 +163,30 @@ const IMPORT_ERROR_VI: Record<string, ImportErrorVi> = {
     detail: 'Hệ thống tạm thời chưa kiểm tra được đơn có trùng hay không.',
     suggestion: 'Thử import lại sau ít phút.',
   },
+  // Cột "Dịch vụ gửi" — lỗi CẢ ĐƠN (mọi dòng cùng ORDER ID). detail để trống: lấy
+  // câu của backend, vì nó nêu đúng tên đã ghi ("Dịch vụ gửi "X" không có…").
+  CHANNEL_UNKNOWN: {
+    label: 'Dịch vụ gửi không có trong danh mục',
+    detail: '',
+    suggestion: 'Ghi đúng tên ở Cài đặt → Đơn vị gửi (vd. GKE), hoặc để trống để hệ thống tự chọn, rồi Validate lại.',
+  },
+  CHANNEL_INACTIVE: {
+    label: 'Đơn vị gửi đang ngừng dùng',
+    detail: '',
+    suggestion: 'Dùng lại đơn vị đó ở Cài đặt → Đơn vị gửi, hoặc sửa / để trống cột Dịch vụ gửi.',
+  },
+  CHANNEL_CONFLICT: {
+    label: 'Dịch vụ gửi khác nhau trong cùng một đơn',
+    detail: '',
+    suggestion: 'Sửa cho mọi dòng cùng ORDER ID ghi cùng một Dịch vụ gửi (hoặc chỉ ghi ở dòng đầu).',
+  },
 }
 
 /** Resolve a Vietnamese, customer-friendly view of an import row error. */
 export function importErrorVi(err: ImportError): ImportErrorVi {
   const mapped = err.error_code ? IMPORT_ERROR_VI[err.error_code] : undefined
-  if (mapped) return mapped
+  // detail rỗng = câu của backend cụ thể hơn câu chung (nêu đúng giá trị đã ghi).
+  if (mapped) return mapped.detail ? mapped : { ...mapped, detail: err.message || '' }
   return {
     label: err.error_code || 'Lỗi',
     detail: err.message || '',

@@ -3,7 +3,9 @@
 //
 // Cột "Link label" (tuỳ chọn) là link PDF label mua ở hãng ngoài; kho in nó ở
 // màn Chờ gửi hàng. Cột Mã vận đơn cũng tuỳ chọn — file chỉ có link cũng được.
-// Một cú tick "ghi đè" chung cho cả mã vận đơn lẫn link đã có khác.
+// Cột "Dịch vụ gửi" (tuỳ chọn) chọn hẳn đơn vị gửi của đơn (tên trong Cài đặt →
+// Đơn vị gửi); để trống thì đơn vị tự nhận theo link label.
+// Một cú tick "ghi đè" chung cho mã vận đơn, link và đơn vị gửi đã có khác.
 //
 // Luồng 3 bước, không bước nào ghi dữ liệu cho tới khi CS bấm xác nhận:
 //   1. Chọn file (2 cột: OrderID + Mã vận đơn) — có nút tải file mẫu.
@@ -131,20 +133,29 @@ const s = computed(() => preview.value?.summary)
 // thành JSON null, mà `null.filter(...)` là lỗi render — cả dialog (kể cả nút
 // xác nhận ở footer) biến mất, nhìn như bấm không ăn.
 const matchRows = computed(() => preview.value?.matches ?? [])
-// Dòng gắn mới: mã vận đơn mới HOẶC link label mới (không đụng gì đang có).
-const assigns = computed(() => matchRows.value.filter((m) => m.action === 'ASSIGN' || m.label_action === 'ASSIGN'))
-// Dòng sẽ ghi đè thứ đang có (mã vận đơn hoặc link khác) — chỉ ghi khi được tick.
-const overwrites = computed(() => matchRows.value.filter((m) => m.action === 'OVERWRITE' || m.label_action === 'OVERWRITE'))
+// Dòng gắn mới: mã vận đơn mới HOẶC link label mới HOẶC đơn vị gửi mới (không đụng gì đang có).
+const assigns = computed(() =>
+  matchRows.value.filter((m) => m.action === 'ASSIGN' || m.label_action === 'ASSIGN' || m.channel_action === 'ASSIGN'),
+)
+// Dòng sẽ ghi đè thứ đang có (mã vận đơn, link hoặc đơn vị gửi đã chọn khác) — chỉ ghi khi được tick.
+const overwrites = computed(() =>
+  matchRows.value.filter((m) => m.action === 'OVERWRITE' || m.label_action === 'OVERWRITE' || m.channel_action === 'OVERWRITE'),
+)
 const issueRows = computed(() => preview.value?.issues ?? [])
 const scopeMissingRows = computed(() => preview.value?.scope_missing ?? [])
 const hasLabels = computed(() => {
   const x = s.value
   return !!x && x.label_assign + x.label_overwrite + x.label_unchanged > 0
 })
+// File có cột Dịch vụ gửi (có dòng ghi): đếm riêng như label.
+const hasChannels = computed(() => {
+  const x = s.value
+  return !!x && (x.channel_assign ?? 0) + (x.channel_overwrite ?? 0) + (x.channel_unchanged ?? 0) > 0
+})
 
 // Những gì thực sự gửi đi: từng đơn chỉ mang phần được phép ghi. Chưa tick ghi
 // đè thì phần ghi đè bị bỏ khỏi dòng (đơn vẫn gắn được phần mới còn lại).
-interface Assignment { order_id: number; tracking_number?: string; label_url?: string }
+interface Assignment { order_id: number; tracking_number?: string; label_url?: string; shipping_channel_id?: number }
 const assignments = computed<Assignment[]>(() => {
   const out: Assignment[] = []
   for (const m of matchRows.value) {
@@ -155,7 +166,10 @@ const assignments = computed<Assignment[]>(() => {
     if (m.label_url && (m.label_action === 'ASSIGN' || (m.label_action === 'OVERWRITE' && includeOverwrite.value))) {
       a.label_url = m.label_url
     }
-    if (a.tracking_number || a.label_url) out.push(a)
+    if (m.shipping_channel_id && (m.channel_action === 'ASSIGN' || (m.channel_action === 'OVERWRITE' && includeOverwrite.value))) {
+      a.shipping_channel_id = m.shipping_channel_id
+    }
+    if (a.tracking_number || a.label_url || a.shipping_channel_id) out.push(a)
   }
   return out
 })
@@ -224,6 +238,7 @@ const ISSUE_LABEL: Record<string, string> = {
   EXCEL_NUMBER: 'Excel đổi thành số mũ',
   BAD_LABEL: 'Link label sai',
   SHARED_LABEL: '1 link dán nhiều đơn',
+  BAD_CHANNEL: 'Dịch vụ gửi sai',
 }
 
 // Lý do từ backend chỉ hiện khi nó nói thêm được gì so với nhãn — vài mã lỗi
@@ -246,7 +261,9 @@ function issueDetail(it: TrackingImportIssue): string {
           <span class="font-medium text-foreground">OrderID</span> (mã đơn shop hoặc mã nội bộ) cùng
           <span class="font-medium text-foreground">Mã vận đơn</span> và/hoặc
           <span class="font-medium text-foreground">Link label</span> (link PDF label mua ở hãng
-          ngoài — kho sẽ in từ màn Chờ gửi hàng; nhiều dòng cùng mã đơn dùng chung 1 link được).
+          ngoài — kho sẽ in từ màn Chờ gửi hàng; nhiều dòng cùng mã đơn dùng chung 1 link được), tuỳ chọn thêm
+          <span class="font-medium text-foreground">Dịch vụ gửi</span> (tên đơn vị gửi ở Cài đặt → Đơn vị gửi, vd. GKE —
+          để trống thì hệ thống tự nhận theo link label).
           Hệ thống đối chiếu từng dòng
           và <span class="font-medium text-foreground">chưa ghi gì</span> cho tới khi bạn xác nhận.
           Cũng nhận lại chính file <span class="font-medium text-foreground">Xuất Excel</span> của
@@ -289,7 +306,7 @@ function issueDetail(it: TrackingImportIssue): string {
             <span class="text-sm text-foreground">
               {{ file?.name || (dragging ? 'Thả file vào đây…' : 'Kéo thả hoặc bấm chọn file') }}
             </span>
-            <span class="text-xs text-muted-foreground">File Excel / CSV · OrderID, Mã vận đơn, Link label</span>
+            <span class="text-xs text-muted-foreground">File Excel / CSV · OrderID, Mã vận đơn, Link label, Dịch vụ gửi</span>
           </div>
           <input type="file" accept=".csv,.xlsx,.xlsm" class="hidden" @change="onFile" />
         </label>
@@ -426,6 +443,22 @@ function issueDetail(it: TrackingImportIssue): string {
           </div>
         </div>
 
+        <!-- Dịch vụ gửi: đếm riêng, chỉ hiện khi file có ghi -->
+        <div v-if="hasChannels" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div class="rounded-md bg-emerald-50 p-2 dark:bg-emerald-500/10">
+            <p class="text-lg font-semibold text-emerald-700 dark:text-emerald-300">{{ s?.channel_assign ?? 0 }}</p>
+            <p class="text-[11px] text-muted-foreground">Đơn vị gửi chọn mới</p>
+          </div>
+          <div class="rounded-md bg-amber-50 p-2 dark:bg-amber-500/10">
+            <p class="text-lg font-semibold text-amber-700 dark:text-amber-300">{{ s?.channel_overwrite ?? 0 }}</p>
+            <p class="text-[11px] text-muted-foreground">Đổi đơn vị đã chọn</p>
+          </div>
+          <div class="rounded-md bg-sky-50 p-2 dark:bg-sky-500/10">
+            <p class="text-lg font-semibold text-sky-700 dark:text-sky-300">{{ s?.channel_unchanged ?? 0 }}</p>
+            <p class="text-[11px] text-muted-foreground">Đơn vị trùng, bỏ qua</p>
+          </div>
+        </div>
+
         <!-- Dòng lỗi -->
         <div v-if="issueRows.length" class="rounded-md border border-rose-200/60 dark:border-rose-500/25">
           <p class="border-b border-border bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
@@ -441,7 +474,7 @@ function issueDetail(it: TrackingImportIssue): string {
                 <tr>
                   <th class="table-th">Dòng</th>
                   <th class="table-th">Mã đơn</th>
-                  <th class="table-th">Mã vận đơn / link label</th>
+                  <th class="table-th">Mã vận đơn / link label / dịch vụ gửi</th>
                   <th class="table-th">Lý do</th>
                 </tr>
               </thead>
@@ -449,7 +482,7 @@ function issueDetail(it: TrackingImportIssue): string {
                 <tr v-for="(it, i) in issueRows" :key="i" class="bg-rose-50/50 dark:bg-rose-500/5">
                   <td class="table-td text-muted-foreground">{{ it.row }}</td>
                   <td class="table-td font-mono text-xs">{{ it.order_key || '—' }}</td>
-                  <td class="table-td font-mono text-xs break-all">{{ it.tracking_number || shortLink(it.label_url) || '—' }}</td>
+                  <td class="table-td font-mono text-xs break-all">{{ it.tracking_number || shortLink(it.label_url) || it.channel || '—' }}</td>
                   <td class="table-td whitespace-normal">
                     <span
                       class="inline-flex rounded-md bg-rose-100 px-1.5 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-500/20 dark:text-rose-200"
@@ -507,10 +540,10 @@ function issueDetail(it: TrackingImportIssue): string {
           <label class="flex cursor-pointer items-start gap-2 bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
             <input v-model="includeOverwrite" type="checkbox" class="mt-0.5" />
             <span class="text-xs text-amber-800 dark:text-amber-300">
-              <span class="font-semibold">Ghi đè {{ overwrites.length }} đơn đã có mã vận đơn / link label khác.</span>
+              <span class="font-semibold">Ghi đè {{ overwrites.length }} đơn đã có mã vận đơn / link label / đơn vị gửi khác.</span>
               Mã vận đơn mới: kiện cũ bị bỏ theo dõi, hành trình chuyển sang kiện mới — seller cũng
-              nhìn thấy thay đổi này. Link label mới: kho sẽ in label mới thay label cũ. Không tick
-              thì các đơn dưới đây giữ nguyên mã / link cũ.
+              nhìn thấy thay đổi này. Link label mới: kho sẽ in label mới thay label cũ. Dịch vụ gửi mới:
+              thay đơn vị gửi đã có người chọn. Không tick thì các đơn dưới đây giữ nguyên như cũ.
             </span>
           </label>
           <div class="max-h-36 overflow-auto">
@@ -535,10 +568,12 @@ function issueDetail(it: TrackingImportIssue): string {
                   <td class="table-td font-mono text-xs text-muted-foreground">
                     <div v-if="m.action === 'OVERWRITE'">Mã: {{ m.current_tracking }}</div>
                     <div v-if="m.label_action === 'OVERWRITE'" class="break-all" :title="m.current_label">Label: {{ shortLink(m.current_label) }}</div>
+                    <div v-if="m.channel_action === 'OVERWRITE'">Đi: {{ m.current_channel }}</div>
                   </td>
                   <td class="table-td font-mono text-xs text-foreground">
                     <div v-if="m.action === 'OVERWRITE'">Mã: {{ m.tracking_number }}</div>
                     <div v-if="m.label_action === 'OVERWRITE'" class="break-all" :title="m.label_url">Label: {{ shortLink(m.label_url) }}</div>
+                    <div v-if="m.channel_action === 'OVERWRITE'">Đi: {{ m.channel }}</div>
                   </td>
                 </tr>
               </tbody>
@@ -565,6 +600,7 @@ function issueDetail(it: TrackingImportIssue): string {
                   <th class="table-th">Người nhận</th>
                   <th class="table-th">Mã vận đơn</th>
                   <th class="table-th">Link label</th>
+                  <th v-if="hasChannels" class="table-th">Dịch vụ gửi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
@@ -575,6 +611,7 @@ function issueDetail(it: TrackingImportIssue): string {
                   <td class="table-td">{{ m.shipping_name || '—' }}</td>
                   <td class="table-td font-mono text-xs">{{ m.action === 'ASSIGN' ? m.tracking_number : '—' }}</td>
                   <td class="table-td font-mono text-xs" :title="m.label_url">{{ m.label_action === 'ASSIGN' ? shortLink(m.label_url) : '—' }}</td>
+                  <td v-if="hasChannels" class="table-td text-xs">{{ m.channel_action === 'ASSIGN' ? m.channel : '—' }}</td>
                 </tr>
               </tbody>
             </table>

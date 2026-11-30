@@ -4,14 +4,19 @@ import { errorMessage } from '~/utils/api-error'
 import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
 import TheConnectionCard from '~/components/settings/TheConnectionCard.vue'
+import ShippingChannelsCard from '~/components/settings/ShippingChannelsCard.vue'
 
-// System settings. Currently a single "danger zone": wiping all order/production
-// data so the operator can re-import from scratch. Route is OWNER-gated in
-// utils/navigation.ts; the action itself is guarded again here and on the backend
-// (OWNER role — bất kỳ ai giữ quyền chủ sở hữu đều chạy được).
+// System settings:
+//   - "Đơn vị gửi" (THE, GKE…): ai có quyền Master Data — Xem thì thấy, Thao tác
+//     thì sửa (vì vậy mục Cài đặt mở cho người có master_data.view, xem
+//     utils/navigation.ts);
+//   - Kết nối THE: chỉ Kỹ thuật viên;
+//   - "Vùng nguy hiểm": xoá toàn bộ dữ liệu đơn để import lại — chỉ OWNER (và Kỹ
+//     thuật viên); backend kiểm lại vai trò.
 const auth = useAuthStore()
 const toast = useToastStore()
 const isOwner = computed(() => auth.isSuper)
+const canSeeChannels = computed(() => auth.can('master_data.view'))
 
 // What the transactional reset touches — shown to the user before they confirm.
 const WILL_DELETE = [
@@ -65,16 +70,19 @@ async function confirmReset() {
   <div>
     <PageHeader title="Cài đặt hệ thống" subtitle="Cấu hình & thao tác quản trị" />
 
-    <div v-if="!isOwner" class="card p-6 text-sm text-muted-foreground">
+    <div v-if="!isOwner && !canSeeChannels" class="card p-6 text-sm text-muted-foreground">
       Chỉ chủ sở hữu (OWNER) mới truy cập được khu vực này.
     </div>
 
     <div v-else class="max-w-2xl space-y-4">
+      <!-- Đơn vị gửi: Master Data — Xem / Thao tác (API kiểm lại). -->
+      <ShippingChannelsCard v-if="canSeeChannels" />
+
       <!-- Kết nối THE (token ví nhà máy): chỉ Kỹ thuật viên; API cũng trả 403 cho vai trò khác. -->
       <TheConnectionCard v-if="auth.isTechnician" />
 
       <!-- Danger zone -->
-      <div class="card overflow-hidden border-rose-200/70 dark:border-rose-500/30">
+      <div v-if="isOwner" class="card overflow-hidden border-rose-200/70 dark:border-rose-500/30">
         <div class="border-b border-rose-200/70 bg-rose-50 px-5 py-3 dark:border-rose-500/30 dark:bg-rose-500/10">
           <h3 class="flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-300">
             <UiIcon name="alert" :size="16" /> Vùng nguy hiểm

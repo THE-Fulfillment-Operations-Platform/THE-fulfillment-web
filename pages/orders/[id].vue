@@ -12,6 +12,8 @@ import { formatDateTime, formatStepTime } from '~/utils/format'
 import TheShipmentCard from '~/components/orders/TheShipmentCard.vue'
 import ExternalLabelCard from '~/components/orders/ExternalLabelCard.vue'
 import WarrantyBadge from '~/components/orders/WarrantyBadge.vue'
+import ChannelBadge from '~/components/orders/ChannelBadge.vue'
+import ShippingChannelCard from '~/components/orders/ShippingChannelCard.vue'
 import WarrantyCard from '~/components/orders/WarrantyCard.vue'
 import {
   TRACKING_STATUS_OPTIONS,
@@ -428,6 +430,12 @@ async function syncTracking() {
               <p class="mt-1 text-sm text-muted-foreground">
                 Mã đơn shop: <span class="font-medium text-foreground">{{ order.store_order_id }}</span>
                 <WarrantyBadge :seq="order.warranty_seq" class="ml-1.5" />
+                <ChannelBadge
+                  :channel-id="order.shipping_channel_id"
+                  :explicit="order.shipping_channel_explicit"
+                  size="md"
+                  class="ml-1.5 align-middle"
+                />
                 <span class="mx-2 text-muted-foreground">·</span>
                 {{ order.store_name }}
                 <span class="mx-2 text-muted-foreground">·</span>
@@ -632,7 +640,22 @@ async function syncTracking() {
 
             <!-- Đơn THE: mã THE, label, huỷ — chỉ hiện khi đơn đã được tạo trên THE. -->
             <TheShipmentCard :order-id="Number(id)" :internal-code="order.internal_code" @changed="reload" />
-            <ExternalLabelCard :order-id="Number(id)" :internal-code="order.internal_code" :label-url="order.external_label_url" @changed="reload" />
+            <!-- Đơn vị gửi (THE / GKE…): xem + đổi (Đơn hàng — Thao tác). -->
+            <ShippingChannelCard
+              :order-id="Number(id)"
+              :internal-code="order.internal_code"
+              :channel-id="order.shipping_channel_id"
+              :explicit="order.shipping_channel_explicit"
+              :has-label="!!order.external_label_url?.trim()"
+              @changed="reload"
+            />
+            <ExternalLabelCard
+              :order-id="Number(id)"
+              :internal-code="order.internal_code"
+              :label-url="order.external_label_url"
+              :print-blocked-reason="order.shipping_channel_id == null ? 'Chưa rõ đơn vị gửi — chọn đơn vị ở khối Đơn vị gửi rồi mới in' : ''"
+              @changed="reload"
+            />
 
             <!-- Tracking (YC8) -->
             <div class="card p-4">

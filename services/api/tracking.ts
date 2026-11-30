@@ -36,6 +36,13 @@ export interface TrackingImportMatch {
   current_label?: string
   /** Giống `action` nhưng cho link label; rỗng khi dòng không có link. */
   label_action?: 'ASSIGN' | 'OVERWRITE' | 'UNCHANGED' | ''
+  /** Cột "Dịch vụ gửi" của dòng (tên chuẩn trong danh mục) + id; rỗng = dòng không ghi. */
+  channel?: string
+  shipping_channel_id?: number
+  /** Đơn vị đang được chọn hẳn (khi OVERWRITE / UNCHANGED). */
+  current_channel?: string
+  /** ASSIGN = đơn đang tự suy ra, sẽ thành chọn hẳn; OVERWRITE = đã có người chọn đơn vị khác; UNCHANGED = trùng. */
+  channel_action?: 'ASSIGN' | 'OVERWRITE' | 'UNCHANGED' | ''
 }
 
 export type TrackingImportIssueCode =
@@ -53,6 +60,8 @@ export type TrackingImportIssueCode =
   | 'BAD_LABEL'
   /** Một link label dán ở nhiều đơn khác nhau. */
   | 'SHARED_LABEL'
+  /** Cột Dịch vụ gửi ghi tên không có (hoặc đang ngừng dùng) trong danh mục Đơn vị gửi. */
+  | 'BAD_CHANNEL'
 
 /** Một dòng file sẽ KHÔNG được ghi, kèm lý do tiếng Việt. */
 export interface TrackingImportIssue {
@@ -60,6 +69,7 @@ export interface TrackingImportIssue {
   order_key: string
   tracking_number?: string
   label_url?: string
+  channel?: string
   code: TrackingImportIssueCode
   reason: string
 }
@@ -82,6 +92,10 @@ export interface TrackingImportSummary {
   label_assign: number
   label_overwrite: number
   label_unchanged: number
+  /** Đếm riêng cho cột Dịch vụ gửi (chỉ các dòng có ghi). */
+  channel_assign?: number
+  channel_overwrite?: number
+  channel_unchanged?: number
   /** Dòng phụ của một đơn (label dùng chung nhiều dòng sản phẩm) đã gộp vào dòng đầu. */
   merged_rows: number
   issues: number
@@ -131,7 +145,7 @@ export const trackingApi = {
   syncAll: (limit?: number) =>
     apiPost<TrackingSyncStats>(`/api/tracking/sync${limit ? `?limit=${limit}` : ''}`, {}),
 
-  /** File mẫu 3 cột (OrderID, Mã vận đơn, Link label) — .xlsx thật từ backend. */
+  /** File mẫu 4 cột (OrderID, Mã vận đơn, Link label, Dịch vụ gửi) — .xlsx thật từ backend. */
   downloadImportTemplate: () =>
     apiDownload('/api/orders/tracking/import/template.xlsx', 'tracking-import-template.xlsx'),
   /**
@@ -161,6 +175,8 @@ export const trackingApi = {
     return apiPost<TrackingImportPreview>('/api/orders/tracking/import', fd)
   },
   /** Ghi các gán mã đã xác nhận từ preview. Partial success — xem `failed`. */
-  commitImport: (assignments: Array<{ order_id: number; tracking_number?: string; label_url?: string }>) =>
+  commitImport: (
+    assignments: Array<{ order_id: number; tracking_number?: string; label_url?: string; shipping_channel_id?: number }>,
+  ) =>
     apiPost<TrackingImportCommitResult>('/api/orders/tracking/import/commit', { assignments }),
 }

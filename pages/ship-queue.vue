@@ -11,6 +11,9 @@ import { useToastStore } from '~/stores/toast'
 import { errorMessage } from '~/utils/api-error'
 import { formatDateTime } from '~/utils/format'
 import { useAuthStore } from '~/stores/auth'
+import ChannelBadge from '~/components/orders/ChannelBadge.vue'
+import { useShippingChannels } from '~/composables/useShippingChannels'
+import { channelFilterOptions } from '~/utils/shippingChannels'
 
 // Quét gửi cho THE = "Thao tác" màn Chờ gửi hàng; chỉ Xem thì xem danh sách.
 const canShip = computed(() => useAuthStore().can('ship_queue.manage'))
@@ -38,14 +41,20 @@ const canSeeMaster = computed(() => useAuthStore().can('master_data.view'))
 
 const toast = useToastStore()
 
-const filters = reactive({ q: '', page: 1, page_size: 20 })
+// channel: Đơn vị gửi ('' = tất cả, id, 'unknown' = chưa rõ) — xếp kiện theo hãng.
+const filters = reactive({ q: '', channel: '', page: 1, page_size: 20 })
 usePersistedFilters('ship-queue', filters)
+const shippingChannels = useShippingChannels()
+onMounted(() => shippingChannels.load())
+// Ô lọc không có nhãn riêng trên màn này, nên dòng "tất cả" tự nói nó lọc gì.
+const channelOptions = computed(() => channelFilterOptions(shippingChannels.list.value, 'Mọi đơn vị gửi'))
 
 const { data, meta, loading, error, reload } = useApiResource(() =>
   qcApi.results({
     state: 'done',
     handed_over: false,
     q: filters.q.trim() || undefined,
+    channel: filters.channel || undefined,
     page: filters.page,
     page_size: filters.page_size,
   }),
@@ -94,6 +103,7 @@ function changePageSize(size: number) {
 }
 function resetSearch() {
   filters.q = ''
+  filters.channel = ''
   applyFilters()
 }
 
@@ -122,6 +132,7 @@ async function selectAllMatching() {
       state: 'done',
       handed_over: false,
       q: filters.q.trim() || undefined,
+      channel: filters.channel || undefined,
       page: 1,
       // -1 = lấy tất cả (quy ước phân trang của API), không phải 200 dòng đầu.
       page_size: -1,
@@ -319,8 +330,20 @@ async function printExternal(list: Array<{ id: number; code?: string }>) {
   }
 }
 const toExt = (o: QcResultOrder) => ({ id: o.order_id, code: o.internal_code })
+// Đơn "Chưa rõ đơn vị gửi" không in từ danh sách — cùng luật với hộp Quét in label:
+// chọn đơn vị trước (ở Quét in label hoặc chi tiết đơn), rồi mới in. Nêu đích danh.
+function withoutUnknownChannel(list: QcResultOrder[]): QcResultOrder[] {
+  const unknown = list.filter((o) => o.channel_unknown)
+  if (unknown.length) {
+    const names = unknown.slice(0, 5).map((o) => o.internal_code).join(', ')
+    toast.info(
+      `${unknown.length} đơn chưa rõ đơn vị gửi nên chưa in: ${names}${unknown.length > 5 ? '…' : ''} — chọn đơn vị ở Quét in label hoặc chi tiết đơn`,
+    )
+  }
+  return list.filter((o) => !o.channel_unknown)
+}
 function printExternalPage() {
-  printExternal(extOrders.value.map(toExt))
+  printExternal(withoutUnknownChannel(extOrders.value).map(toExt))
 }
 // In các đơn đang tick: đơn chưa có label ngoài được nêu đích danh, không im lặng bỏ qua.
 function printExternalSelected() {
@@ -331,8 +354,9 @@ function printExternalSelected() {
     const names = lack.slice(0, 5).map((o) => o.internal_code).join(', ')
     toast.info(`${lack.length} đơn đã chọn chưa có label ngoài: ${names}${lack.length > 5 ? '…' : ''}`)
   }
-  if (!have.length) return
-  printExternal(have.map(toExt))
+  const printable = withoutUnknownChannel(have)
+  if (!printable.length) return
+  printExternal(printable.map(toExt))
 }
 const selectedExtCount = computed(() => orders.value.filter((o) => isSelected(o.order_id) && !!o.external_label_url).length)
 
@@ -655,6 +679,16 @@ function runScan(value: string, scanOpts: ShipOptions) {
             placeholder="Mã đơn shop, mã nội bộ, mã sản phẩm hoặc SKU…"
           />
         </div>
+        <!-- Đơn vị gửi: lọc ngay khi chọn (xếp kiện theo hãng). -->
+        <div class="sm:w-48">
+          <UiSelect
+            v-model="filters.channel"
+            :options="channelOptions"
+            placeholder="Đơn vị gửi"
+            aria-label="Đơn vị gửi"
+            @change="applyFilters"
+          />
+        </div>
         <div class="flex gap-2">
           <button type="submit" class="btn-primary" :disabled="loading">
             <UiSpinner v-if="loading" :size="16" />
@@ -791,6 +825,12 @@ function runScan(value: string, scanOpts: ShipOptions) {
                 <td class="table-td font-medium text-foreground">{{ o.store_order_id }}</td>
                 <td class="table-td font-mono text-xs text-muted-foreground">
                   {{ o.internal_code }}
+                  <!-- Đơn vị gửi (THE / GKE… / Chưa rõ) — đỏ "Chưa rõ" thì Quét in label bắt chọn trước khi in. -->
+                  <ChannelBadge
+                    :channel-id="o.shipping_channel_id"
+                    :explicit="o.shipping_channel_explicit"
+                    class="ml-1 font-sans"
+                  />
                   <!-- Giỏ chờ tự xoá khi đơn đủ, nên nhãn này chỉ có thể là giỏ đang dọn dở. -->
                   <NuxtLink
                     v-if="o.basket_number"
@@ -810,8 +850,8 @@ function runScan(value: string, scanOpts: ShipOptions) {
                     v-if="o.external_label_url"
                     type="button"
                     class="ml-1 inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-sky-800 hover:bg-sky-200 disabled:opacity-60 dark:bg-sky-500/20 dark:text-sky-200"
-                    :disabled="printing"
-                    title="In label mua ngoài của đơn này"
+                    :disabled="printing || o.channel_unknown"
+                    :title="o.channel_unknown ? 'Chưa rõ đơn vị gửi — chọn đơn vị ở Quét in label hoặc chi tiết đơn rồi mới in' : 'In label mua ngoài của đơn này'"
                     @click.stop="printExternal([toExt(o)])"
                   ><UiIcon name="print" :size="11" /> In label</button>
                   <span

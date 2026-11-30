@@ -21,6 +21,8 @@ export interface ItemListParams extends ListParams {
   warranty?: 'eligible' | 'child' | 'root'
   // Đơn đã (yes) / chưa (no) up label ngoài — link label của file import.
   label?: 'yes' | 'no'
+  // Đơn vị gửi của đơn: id đơn vị, hoặc 'unknown' = chưa rõ.
+  channel?: string
   design_status?: string
   review_status?: string // parent order review status
   // Kéo cả dòng đã huỷ vào kết quả. Mặc định tắt ở mọi hàng chờ việc (dòng huỷ

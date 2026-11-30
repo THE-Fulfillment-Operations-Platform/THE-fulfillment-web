@@ -8,7 +8,13 @@ import { useAuthStore } from '~/stores/auth'
 import { useConfirm } from '~/composables/useConfirm'
 import { ordersApi } from '~/services/api/orders'
 
-const props = defineProps<{ orderId: number; internalCode: string; labelUrl?: string }>()
+const props = defineProps<{
+  orderId: number
+  internalCode: string
+  labelUrl?: string
+  /** Lý do chưa cho in (đơn "Chưa rõ đơn vị gửi" — chọn đơn vị trước, như Quét in label). */
+  printBlockedReason?: string
+}>()
 
 const emit = defineEmits<{ (e: 'changed'): void }>()
 
@@ -61,6 +67,7 @@ async function print() {
     <div class="min-w-0">
       <p class="font-semibold text-foreground">Label mua ngoài</p>
       <p v-if="labelUrl" class="truncate text-xs text-muted-foreground" :title="labelUrl">{{ labelUrl }}</p>
+      <p v-if="labelUrl && printBlockedReason" class="text-xs font-medium text-red-600 dark:text-rose-400">{{ printBlockedReason }}</p>
       <p v-else class="text-xs text-muted-foreground">
         Chưa có label — nhập link label bằng Excel ở Hành trình đơn hàng (Gắn mã từ Excel).
       </p>
@@ -71,7 +78,12 @@ async function print() {
         <UiSpinner v-if="clearing" :size="14" />
         Gỡ link label
       </button>
-      <button class="btn-primary px-3 py-1.5 text-xs" :disabled="printing" @click="print">
+      <button
+        class="btn-primary px-3 py-1.5 text-xs"
+        :disabled="printing || !!printBlockedReason"
+        :title="printBlockedReason || undefined"
+        @click="print"
+      >
         <UiSpinner v-if="printing" :size="14" />
         <UiIcon v-else name="print" :size="14" />
         In label

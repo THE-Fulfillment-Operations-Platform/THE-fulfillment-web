@@ -54,6 +54,8 @@ export interface QcResultsParams extends ListParams {
    * true  = đơn đã gửi, dùng cho màn Hành trình đơn hàng.
    */
   handed_over?: boolean
+  /** Đơn vị gửi: id đơn vị, hoặc 'unknown' = chưa rõ (màn Chờ gửi hàng). */
+  channel?: string
 }
 
 export const qcApi = {

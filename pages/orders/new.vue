@@ -3,6 +3,7 @@ import { importsApi, ordersApi, sellersApi, skusApi } from '~/services/api'
 import type { ImportError, ImportRow, Seller, Sku } from '~/types'
 import { importErrorVi } from '~/utils/import-errors'
 import { refreshActionCounts } from '~/composables/useActionCounts'
+import { useShippingChannels } from '~/composables/useShippingChannels'
 import { errorMessage } from '~/utils/api-error'
 import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
@@ -71,7 +72,16 @@ const order = reactive({
   country: 'US',
   phone: '2025550123',
   note: '',
+  // Tên đơn vị gửi (cột "Dịch vụ gửi"); '' = để hệ thống tự chọn.
+  channel: '',
 })
+
+const shippingChannels = useShippingChannels()
+onMounted(() => shippingChannels.load())
+const channelOptions = computed(() => [
+  { value: '', label: 'Tự động' },
+  ...shippingChannels.active.value.map((c) => ({ value: c.name, label: c.name })),
+])
 
 interface ItemLine {
   sku: string
@@ -108,6 +118,7 @@ function toRows(): ImportRow[] {
     'Quốc Gia': order.country.trim(),
     ShippingPhone: order.phone.trim(),
     Note: order.note.trim(),
+    'Dịch vụ gửi': order.channel,
   }
   return items.value.map((it) => ({
     ...head,
@@ -250,6 +261,10 @@ function another() {
           <div class="col-span-2">
             <label class="label" for="o-note">Ghi chú đơn (hiện ở màn QC)</label>
             <textarea id="o-note" v-model="order.note" rows="2" class="input" />
+          </div>
+          <div class="col-span-2">
+            <label class="label">Dịch vụ gửi (tuỳ chọn)</label>
+            <UiSelect v-model="order.channel" :options="channelOptions" aria-label="Dịch vụ gửi" />
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../http'
 import type {
   Order,
+  OrderChannelView,
   OrderDeleteResult,
   Timeline,
   ListParams,
@@ -116,7 +117,7 @@ export interface CreateWarrantyInput {
  * Kết quả tra mã ở "Quét in label" (POST /api/orders/label-scan). Chỉ đọc: quét để in
  * label không đổi trạng thái đơn, không bàn giao, không gọi THE.
  */
-export interface LabelScanResult {
+export interface LabelScanResult extends OrderChannelView {
   order_id: number
   internal_code: string
   store_order_id: string
@@ -128,6 +129,16 @@ export interface LabelScanResult {
   qc_done: boolean
   unfinished_items?: number
   total_items?: number
+}
+
+/**
+ * Chọn đơn vị gửi cho một đơn: shipping_channel_id = chọn hẳn (link label không
+ * ghi đè nữa); auto = bỏ lựa chọn, để link label quyết định lại.
+ */
+export type SetShippingChannelInput = { shipping_channel_id: number } | { auto: true }
+
+export interface OrderChannelResult extends OrderChannelView {
+  order_id: number
 }
 
 export const ordersApi = {
@@ -145,6 +156,9 @@ export const ordersApi = {
   // Gỡ link label mua ngoài (để đơn được tạo label THE). Cần quyền orders.manage.
   clearExternalLabel: (id: number | string) =>
     apiDelete<{ external_label_url: string }>(`/api/orders/${id}/label/external`),
+  // Chọn đơn vị gửi (Quét in label / chi tiết đơn). Quyền: Chờ gửi hàng hoặc Đơn hàng — Thao tác.
+  setShippingChannel: (id: number | string, body: SetShippingChannelInput) =>
+    apiPut<OrderChannelResult>(`/api/orders/${id}/shipping-channel`, body),
   // Xoá nhiều đơn trong MỘT request. Đơn đã vào sản xuất nằm trong `skipped`
   // kèm lý do, không bị xoá.
   bulkRemove: (ids: number[]) => apiPost<OrderDeleteResult>('/api/orders/bulk-delete', { ids }),

@@ -397,6 +397,11 @@ export interface Order {
   tracking_number?: string
   // Link label mua ở hãng ngoài (nhập bằng Excel); chỉ màn nội bộ dùng.
   external_label_url?: string
+  // "Đơn vị gửi" (THE, GKE…) — chỉ màn nội bộ. null = chưa rõ (label ngoài từ
+  // host lạ). explicit = có người chọn hẳn (cột Dịch vụ gửi / chọn tay); false =
+  // tự suy ra từ link label. Tên + màu tra ở danh mục (useShippingChannels).
+  shipping_channel_id?: number | null
+  shipping_channel_explicit?: boolean
   tracking_status?: TrackingStatus
   // tracking_url là link NỘI BỘ tới nhà cung cấp tracking — không bao giờ đi ra
   // màn seller. Cũng không có trường "đơn vị vận chuyển": với seller thì chúng
@@ -517,6 +522,37 @@ export interface ImportRow {
   EngraveText?: string
   ShippingPhone?: string
   Note?: string
+  // Tuỳ chọn: tên đơn vị gửi trong danh mục (Cài đặt → Đơn vị gửi). Trống = tự chọn.
+  'Dịch vụ gửi'?: string
+}
+
+// ---- Đơn vị gửi (THE, GKE…) -------------------------------------------------
+
+/** Khoá màu trong bảng màu cố định (utils/shippingChannels.ts). Không có đỏ — đỏ là "Chưa rõ". */
+export type ShippingChannelColor = 'blue' | 'orange' | 'green' | 'violet' | 'teal' | 'amber' | 'pink' | 'slate'
+
+export interface ShippingChannel {
+  id: number
+  name: string
+  color: ShippingChannelColor | string
+  /** Tên miền link label để tự nhận (gkelogistics.com khớp cả file.gkelogistics.com). */
+  domains: string[]
+  /** Đơn vị cho đơn KHÔNG có label ngoài (THE). Luôn đúng một đơn vị. */
+  is_default_no_label: boolean
+  is_active: boolean
+  sort_order: number
+  /** Số đơn đang dùng — chỉ có khi gọi list({ with_counts: true }). */
+  order_count?: number
+}
+
+/** Đơn vị gửi của một đơn như API trả (quét in label, chọn đơn vị). */
+export interface OrderChannelView {
+  shipping_channel_id?: number | null
+  shipping_channel_name?: string
+  shipping_channel_color?: string
+  shipping_channel_explicit?: boolean
+  /** Chưa rõ đơn vị (label ngoài từ host lạ): phải chọn trước khi in. */
+  channel_unknown?: boolean
 }
 
 export interface ImportError {
@@ -1085,6 +1121,12 @@ export interface QcResultOrder {
   the_cancelled?: string
   // Label mua ở hãng ngoài, nhập bằng Excel ở Hành trình đơn hàng (rỗng = chưa có).
   external_label_url?: string
+  // Đơn vị gửi của đơn (ChannelView) — màn Chờ gửi hàng hiện chip + lọc theo nó.
+  shipping_channel_id?: number | null
+  shipping_channel_name?: string
+  shipping_channel_color?: string
+  shipping_channel_explicit?: boolean
+  channel_unknown?: boolean
   // SKU của đơn chưa có mã HS (cả SKU lẫn SKU cha đều trống): "Tạo label THE" sẽ
   // từ chối đơn tới khi khai (#6312). Chỉ có ở đơn chưa có label THE.
   missing_hs?: string[]

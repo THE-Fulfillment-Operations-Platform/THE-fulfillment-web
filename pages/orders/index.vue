@@ -12,6 +12,9 @@ import {
   type StatusBadgeRef,
 } from '~/utils/enums'
 import WarrantyBadge from '~/components/orders/WarrantyBadge.vue'
+import ChannelBadge from '~/components/orders/ChannelBadge.vue'
+import { useShippingChannels } from '~/composables/useShippingChannels'
+import { channelFilterOptions } from '~/utils/shippingChannels'
 import {
   itemOrderId,
   itemStoreOrderId,
@@ -92,6 +95,8 @@ const filters = reactive({
   warranty: '',
   // Label ngoài (link label của file import): yes = đã up, no = chưa (anh Kiên 30/11).
   label: '',
+  // Đơn vị gửi: '' = tất cả, id đơn vị, 'unknown' = chưa rõ (anh Kiên 30/11).
+  channel: '',
   // Ô Batch ID: MÃ batch như màn Batch hiện (#102909 / 102909), hoặc gõ rõ
   // "id 1909" để lọc theo id nội bộ — xem itemBatchFilterParams. Đổi tên từ
   // batch_id (23/11/2026): ô này từng gửi thẳng số gõ vào làm id nội bộ.
@@ -125,6 +130,7 @@ function filterParams() {
     review_status: filters.review_status || undefined,
     warranty: (filters.warranty || undefined) as 'eligible' | 'child' | 'root' | undefined,
     label: (filters.label || undefined) as 'yes' | 'no' | undefined,
+    channel: filters.channel || undefined,
     material_id: filters.material_id ? Number(filters.material_id) : undefined,
     ...itemBatchFilterParams(filters.batch),
     date_from: apiInstantFrom(filters.date_from),
@@ -253,6 +259,11 @@ const labelOptions = [
   { value: 'no', label: 'Chưa up label' },
 ]
 
+// Bộ lọc "Đơn vị gửi" (THE, GKE…, Chưa rõ) — danh mục ở Cài đặt → Đơn vị gửi.
+const shippingChannels = useShippingChannels()
+onMounted(() => shippingChannels.load())
+const channelOptions = computed(() => channelFilterOptions(shippingChannels.list.value))
+
 // Ô SKU tự tìm (anh Kiên 17/11: "chỉ cần gõ 2-3 ký tự là tự tìm"): từ 2 ký tự trở
 // lên thì ngừng gõ 350 ms là lọc; xoá trắng ô là về danh sách không lọc SKU. Một ký
 // tự thì chưa tìm (gần như SKU nào cũng chứa). API so khớp "có chứa", không phân
@@ -301,6 +312,7 @@ function resetFilters() {
   filters.review_status = ''
   filters.warranty = ''
   filters.label = ''
+  filters.channel = ''
   filters.material_id = ''
   filters.batch = ''
   filters.date_from = ''
@@ -562,6 +574,10 @@ async function exportItems() {
           <label class="label">Label</label>
           <UiSelect v-model="filters.label" :options="labelOptions" aria-label="Label" />
         </div>
+        <div>
+          <label class="label">Đơn vị gửi</label>
+          <UiSelect v-model="filters.channel" :options="channelOptions" aria-label="Đơn vị gửi" />
+        </div>
         <div class="col-span-2 flex items-end gap-2 md:col-span-1">
           <button class="btn-primary flex-1" @click="applyFilters">
             <UiIcon name="search" :size="16" /> Lọc
@@ -781,6 +797,13 @@ async function exportItems() {
                      cùng một mã. Cột này in ra chính con số CS đã gắn — trạng
                      thái kiện hàng đã có ở cột Trạng thái bên cạnh. -->
                 <td class="table-td hidden md:table-cell">
+                  <!-- Đơn vị gửi của đơn (THE / GKE… / Chưa rõ), trên mã vận đơn. -->
+                  <ChannelBadge
+                    v-if="it.order"
+                    :channel-id="it.order.shipping_channel_id"
+                    :explicit="it.order.shipping_channel_explicit"
+                    class="mb-0.5"
+                  />
                   <div v-if="it.order?.tracking_number" class="w-[5.5rem] whitespace-normal font-mono text-xs text-foreground [overflow-wrap:anywhere]">
                     {{ it.order.tracking_number }}
                   </div>

@@ -370,6 +370,11 @@ function masterDataLink(code?: string) {
             Thiếu một trong hai là lỗi đỏ, dòng đó không được commit.
             <b class="text-foreground">designBack</b>: link design mặt sau — chỉ điền khi sản phẩm in 2 mặt; để trống nếu chỉ in 1 mặt.
           </p>
+          <p class="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            <b class="text-foreground">Dịch vụ gửi</b> (tuỳ chọn, có trong file mẫu .xlsx): tên đơn vị gửi ở Cài đặt → Đơn vị gửi
+            (vd. GKE) — một giá trị cho cả đơn. Để trống thì hệ thống tự chọn (đơn không có label đi đơn vị mặc định).
+            Ghi tên lạ, hoặc các dòng cùng ORDER ID ghi khác nhau, thì cả đơn bị báo lỗi.
+          </p>
         </div>
       </div>
 
