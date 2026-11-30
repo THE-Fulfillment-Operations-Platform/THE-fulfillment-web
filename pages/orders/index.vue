@@ -90,6 +90,8 @@ const filters = reactive({
   material_id: '',
   review_status: '',
   warranty: '',
+  // Label ngoài (link label của file import): yes = đã up, no = chưa (anh Kiên 30/11).
+  label: '',
   // Ô Batch ID: MÃ batch như màn Batch hiện (#102909 / 102909), hoặc gõ rõ
   // "id 1909" để lọc theo id nội bộ — xem itemBatchFilterParams. Đổi tên từ
   // batch_id (23/11/2026): ô này từng gửi thẳng số gõ vào làm id nội bộ.
@@ -122,6 +124,7 @@ function filterParams() {
     ...statusParams(filters.status),
     review_status: filters.review_status || undefined,
     warranty: (filters.warranty || undefined) as 'eligible' | 'child' | 'root' | undefined,
+    label: (filters.label || undefined) as 'yes' | 'no' | undefined,
     material_id: filters.material_id ? Number(filters.material_id) : undefined,
     ...itemBatchFilterParams(filters.batch),
     date_from: apiInstantFrom(filters.date_from),
@@ -243,6 +246,13 @@ const warrantyOptions = [
   { value: 'root', label: 'Đơn đã từng bảo hành' },
 ]
 
+// Bộ lọc "Label": đơn đã / chưa up label ngoài (cột Link label của file import).
+const labelOptions = [
+  { value: '', label: 'Tất cả' },
+  { value: 'yes', label: 'Đã up label' },
+  { value: 'no', label: 'Chưa up label' },
+]
+
 // Ô SKU tự tìm (anh Kiên 17/11: "chỉ cần gõ 2-3 ký tự là tự tìm"): từ 2 ký tự trở
 // lên thì ngừng gõ 350 ms là lọc; xoá trắng ô là về danh sách không lọc SKU. Một ký
 // tự thì chưa tìm (gần như SKU nào cũng chứa). API so khớp "có chứa", không phân
@@ -290,6 +300,7 @@ function resetFilters() {
   filters.status = []
   filters.review_status = ''
   filters.warranty = ''
+  filters.label = ''
   filters.material_id = ''
   filters.batch = ''
   filters.date_from = ''
@@ -546,6 +557,10 @@ async function exportItems() {
         <div>
           <label class="label">Bảo hành</label>
           <UiSelect v-model="filters.warranty" :options="warrantyOptions" aria-label="Bảo hành" />
+        </div>
+        <div>
+          <label class="label">Label</label>
+          <UiSelect v-model="filters.label" :options="labelOptions" aria-label="Label" />
         </div>
         <div class="col-span-2 flex items-end gap-2 md:col-span-1">
           <button class="btn-primary flex-1" @click="applyFilters">
