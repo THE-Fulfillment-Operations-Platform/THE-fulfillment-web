@@ -75,6 +75,20 @@ export const itemsApi = {
     const today = new Date().toISOString().slice(0, 10)
     return apiDownload(`/api/orders/export/import-template.xlsx?${q.toString()}`, `orders-import-${today}.xlsx`)
   },
+  /**
+   * "Xuất Excel" màn Đơn hàng/Sản phẩm: file .xlsx thật (ngày giờ VN, cột Xuất kho)
+   * cho MỌI sản phẩm khớp bộ lọc, tối đa 10.000 — vượt thì API báo lỗi kèm số lượng.
+   */
+  exportXlsx: (params: Omit<ItemListParams, 'page' | 'page_size'>) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') q.set(k, String(v))
+    }
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+    return apiDownload(`/api/items/export.xlsx?${q.toString()}`, `san-pham-${stamp}.xlsx`)
+  },
   get: (id: number | string) => apiGet<OrderItem>(`/api/items/${id}`),
   patchDesign: (id: number | string, body: DesignPatch) =>
     apiPatch<OrderItem>(`/api/items/${id}/design`, body),

@@ -6,10 +6,6 @@ import type { Material, OrderItem, Seller } from '~/types'
 import {
   INTERNAL_STATUS,
   INTERNAL_STATUS_ORDER,
-  REVIEW_STATUS,
-  SELLER_STATUS,
-  TRACKING_STATUS,
-  badgeFrom,
   cancelStageLabel,
   isHandedOver,
   orderStatusBadge,
@@ -28,7 +24,6 @@ import {
 } from '~/utils/item'
 import { PRODUCTION_FILES_READY } from '~/utils/batch'
 import { useApiResource } from '~/composables/useApiResource'
-import { exportCsv } from '~/utils/csv'
 import { formatDate, formatDateTime, isValidUrl } from '~/utils/format'
 import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
@@ -436,55 +431,22 @@ function itemDead(it: OrderItem): boolean {
 }
 
 const toast = useToastStore()
-const STATUS_LABEL_MAPS = {
-  review: REVIEW_STATUS,
-  internal: INTERNAL_STATUS,
-  seller: SELLER_STATUS,
-  tracking: TRACKING_STATUS,
-} as const
-
-function statusLabel(it: OrderItem): string {
-  if (itemFilesReady(it)) return PRODUCTION_FILES_READY.label
-  const s = itemStatus(it)
-  return badgeFrom(STATUS_LABEL_MAPS[s.kind] as never, s.value as never).label
-}
-function exportItems() {
-  const rows = items.value
-  if (!rows.length) {
-    toast.info('Không có sản phẩm nào để xuất.')
-    return
+// "Xuất Excel": file .xlsx thật do API dựng (GET /api/items/export.xlsx) cho MỌI sản
+// phẩm khớp bộ lọc đang chọn, không chỉ trang đang xem. Thay cho CSV dựng ở trình
+// duyệt — Excel máy locale VN (dấu phẩy không phải ký tự phân cách) dồn cả dòng vào
+// cột A. Cột Xuất kho (giờ VN) do API điền.
+const exportingXlsx = ref(false)
+async function exportItems() {
+  if (exportingXlsx.value) return
+  exportingXlsx.value = true
+  try {
+    await itemsApi.exportXlsx({ ...filterParams(), sort: sort.by || undefined, order: sort.by ? sort.dir : undefined })
+    toast.success('Đã xuất file Excel.')
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    exportingXlsx.value = false
   }
-  // Exports the rows currently loaded (this page). Increase rows-per-page to
-  // export more in one go.
-  const rowNo = new Map(rows.map((it, i) => [it.id, rowNumber(i)]))
-  exportCsv(`orders-items-${new Date().toISOString().slice(0, 10)}`, rows, [
-    { label: 'STT', value: (it) => rowNo.get(it.id) },
-    { label: 'Mã sản phẩm', value: 'internal_code' },
-    { label: 'Mã đơn shop', value: (it) => itemStoreOrderId(it) },
-    { label: 'Seller', value: (it) => itemSellerName(it) },
-    { label: 'Trùng StoreOrderID', value: (it) => (itemStoreOrderDup(it) ? 'Có' : '') },
-    { label: 'SKU', value: 'sku_code' },
-    { label: 'Sản phẩm', value: (it) => it.product_name ?? '' },
-    { label: 'Số lượng', value: 'quantity' },
-    { label: 'NVL', value: (it) => itemMaterial(it) },
-    // Đủ mã mọi batch (không cắt "+N"), NVL đã có cột riêng.
-    { label: 'Batch', value: (it) => itemBatchesText(it, false) },
-    { label: 'Ngày tạo', value: (it) => formatDate(itemCreatedAt(it)) },
-    { label: 'Trạng thái', value: (it) => statusLabel(it) },
-    // Có = mọi phần của sản phẩm đã nằm trong batch đủ link in + cắt (kể cả đã qua
-    // in/cắt). "Chưa" chỉ ghi cho dòng đang Chờ xử lý — hàng đã đi qua xưởng mà batch
-    // cũ không gắn link (dữ liệu trước khi có link batch) thì để trống, không nói sai.
-    {
-      label: 'File SX',
-      value: (it) => {
-        if (it.production_files_ready) return 'Có'
-        const s = itemStatus(it)
-        return s.kind === 'internal' && s.value === 'PENDING' ? 'Chưa' : ''
-      },
-    },
-    { label: 'Mã vận đơn', value: (it) => it.order?.tracking_number ?? '' },
-  ])
-  toast.success(`Đã xuất ${rows.length} dòng CSV.`)
 }
 </script>
 
@@ -497,11 +459,12 @@ function exportItems() {
       <template #actions>
         <button
           class="btn-secondary"
-          :disabled="!items.length"
-          title="Xuất các dòng đang hiển thị (trang hiện tại) ra CSV"
+          :disabled="!items.length || exportingXlsx"
+          title="Xuất mọi sản phẩm khớp bộ lọc (mọi trang) ra file Excel .xlsx"
           @click="exportItems"
         >
-          <UiIcon name="upload" :size="16" /> Xuất CSV
+          <UiSpinner v-if="exportingXlsx" :size="16" />
+          <UiIcon v-else name="upload" :size="16" /> Xuất Excel
         </button>
         <!-- Chỉ kỹ thuật viên: file đúng mẫu import (sửa rồi import lại được). -->
         <button
