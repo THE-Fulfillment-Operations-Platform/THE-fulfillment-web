@@ -2,7 +2,7 @@ import { apiGet, apiPost, apiPut, apiPatch, apiDelete, apiDownload } from '../ht
 import type {
   Timeline,
   Batch, BatchLink, BatchLinkKind, CreateBatchResult, InternalStatus, Priority, ListParams,
-  ScrapBatchInput, ScrapBatchResult,
+  ScrapBatchInput, ScrapBatchResult, RemoveBatchItemsInput, RemoveBatchItemsResult,
 } from '~/types'
 
 // ---- Tự tạo batch (hệ thống tự gom cả pool, tự sinh mã) ---------------------
@@ -217,6 +217,12 @@ export const batchesApi = {
   // Xoá batch CHƯA sản xuất (PENDING toàn bộ, chưa QC/scrap) — item được thả về
   // màn gom batch. Batch đã in/cắt bị BE từ chối (422).
   remove: (id: number | string) => apiDelete<{ deleted: boolean }>(`/api/batches/${id}`),
+  // Bỏ khỏi batch (anh Kiên 01/12): xoá batch thu nhỏ cho một vài mã CHƯA sản
+  // xuất — phần bị xoá, sản phẩm về màn Tạo batch, batch còn lại vẫn sống. BE từ
+  // chối (422) phần đã sản xuất (dùng QC không đạt → Làm lại) và lệnh bỏ hết
+  // (dùng remove()).
+  removeItems: (id: number | string, body: RemoveBatchItemsInput) =>
+    apiPost<RemoveBatchItemsResult>(`/api/batches/${id}/remove-items`, body),
   // Huỷ batch ĐÃ sản xuất: ngược lại với remove(). Xoá là undo của lệnh gom
   // batch (chưa ai đụng vào, xoá sạch dấu vết); huỷ ghi nhận một tấm đã in/cắt
   // hỏng thật — phần sản xuất được đánh dấu huỷ kèm lý do, batch đóng lại, sản

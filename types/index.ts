@@ -1024,6 +1024,26 @@ export interface ScrapBatchResult {
   note?: Note | null
 }
 
+/** Bỏ khỏi batch: id các PHẦN (BatchItem.id — `id` của items[] ở chi tiết batch). */
+export interface RemoveBatchItemsInput {
+  batch_item_ids: number[]
+}
+
+/** Kết quả một lần bỏ mã khỏi batch (anh Kiên 01/12). */
+export interface RemoveBatchItemsResult {
+  batch_id: number
+  batch_code: string
+  removed: number
+  batch_item_ids: number[]
+  order_item_ids: number[]
+  item_codes: string[]
+  /** Số sản phẩm (dòng có STT) còn lại trong batch. */
+  remaining: number
+  /** Batch đã có link in / link cắt — bộ file dựng cho danh sách cũ, phải nộp lại. */
+  production_files_stale: boolean
+  warning?: string
+}
+
 /** Kết quả hạ QC (bấm nhầm) — không huỷ tấm nào, chỉ mở lại cổng QC. */
 export interface QcUndoResult {
   item_id: number

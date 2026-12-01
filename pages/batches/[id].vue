@@ -14,6 +14,7 @@ import {
 } from '~/utils/batch'
 import { useToastStore } from '~/stores/toast'
 import { useConfirm } from '~/composables/useConfirm'
+import { useSelection } from '~/composables/useSelection'
 import { refreshActionCounts } from '~/composables/useActionCounts'
 
 const route = useRoute()
@@ -90,6 +91,8 @@ const isOwner = computed(() => auth.isSuper)
 // Reads from the preloaded order item (real API); falls back to the flat fields
 // some mock/list shapes carry.
 interface ProdRow {
+  // id của PHẦN (batch_items.id) — thứ "Bỏ khỏi batch" gửi lên BE.
+  batch_item_id: number
   internal_code: string
   sku_code: string
   material: string
@@ -127,6 +130,7 @@ const prodRows = computed<ProdRow[]>(() =>
     const sharedPrintUrl = batchLink('PRINT')?.url
     const sharedCutUrl = batchLink('CUT')?.url
     return {
+      batch_item_id: bi.id,
       internal_code: oi?.internal_code ?? bi.item_code ?? '—',
       sku_code: oi?.sku_code ?? bi.sku_code ?? '—',
       material: bi.material?.name ?? batch.value?.material_name ?? batch.value?.material?.name ?? '—',
@@ -544,6 +548,83 @@ const labelProductCount = computed(() => {
   const total = labelRows.value.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0)
   return total > 0 ? total : labelRows.value.length
 })
+
+// ---- Bỏ khỏi batch (anh Kiên 01/12) -----------------------------------------
+// Xoá batch thu nhỏ: tick vài mã CHƯA sản xuất (vd 2 mã lỗi file) → chúng rời
+// batch, quay về màn Tạo batch; batch còn lại vẫn sống, khỏi phải xoá cả batch
+// rồi gom lại. Cùng quyền + cùng điều kiện với "Xoá batch" (batch PENDING, chưa
+// đóng); BE kiểm lại từng phần trong transaction. Phần đã in/cắt/QC là hàng thật
+// → trạm QC ("QC không đạt → Làm lại"), không qua đây.
+const canRemoveItems = canDelete
+function removeBlockReason(r: ProdRow): string {
+  if (r.scrapped) return 'Phần đã huỷ ở QC — không bỏ khỏi batch được.'
+  if (r.status !== 'PENDING') {
+    return `Đã sản xuất (${INTERNAL_STATUS[r.status]?.label ?? r.status}) — không bỏ khỏi batch được. Hàng lỗi xử lý ở trạm QC: "QC không đạt → Làm lại".`
+  }
+  return ''
+}
+// useSelection cần { id }: id = batch_item_id. "Chọn tất cả" ở đầu cột chỉ chọn
+// các dòng ĐANG HIỆN (theo chip lọc) và bỏ được.
+const removableVisible = computed(() =>
+  filteredRows.value.filter((r) => !removeBlockReason(r)).map((r) => ({ id: r.batch_item_id })),
+)
+const removeSel = useSelection(() => removableVisible.value)
+// Dòng vừa đổi trạng thái/biến mất sau khi tải lại thì rơi khỏi lựa chọn — không
+// gửi lên một id mà màn hình không còn hiện là bỏ được.
+watch(prodRows, (rows) => {
+  const ok = new Set(rows.filter((r) => !removeBlockReason(r)).map((r) => r.batch_item_id))
+  const kept = removeSel.selectedIds.value.filter((id) => ok.has(id))
+  if (kept.length !== removeSel.count.value) removeSel.selected.value = new Set(kept)
+})
+const selectedRemoveRows = computed(() =>
+  prodRows.value.filter((r) => removeSel.isSelected(r.batch_item_id)),
+)
+// Bỏ hết = batch rỗng → đó là "Xoá batch" (BE cũng từ chối). Đếm theo dòng có
+// STT, đúng thứ bảng đang hiện.
+const removeLeft = computed(() => labelRows.value.length - selectedRemoveRows.value.length)
+const removeEmptiesBatch = computed(() => selectedRemoveRows.value.length > 0 && removeLeft.value <= 0)
+const hasProductionFiles = computed(() => (batch.value?.links?.length ?? 0) > 0)
+const FILES_STALE_WARNING = 'Batch đã nộp bộ file — bỏ mã xong nhớ nộp lại file cho đúng số sản phẩm.'
+
+const removingItems = ref(false)
+async function removeSelectedItems() {
+  if (!batch.value || removingItems.value) return
+  const rows = selectedRemoveRows.value
+  if (!rows.length) return
+  if (removeEmptiesBatch.value) {
+    toast.error('Bỏ hết sản phẩm thì batch rỗng — dùng "Xoá batch" để xoá cả batch.')
+    return
+  }
+  const code = batch.value.code
+  const lines = [
+    `Các mã dưới đây rời batch ${code} và quay về màn "Tạo batch" để gom lại. Batch còn lại ${removeLeft.value} mã.`,
+    'Nếu đã in tem QR cho batch này thì in lại tem — STT các dòng sau mã bị bỏ sẽ đánh lại.',
+  ]
+  if (hasProductionFiles.value) lines.push(`Lưu ý: ${FILES_STALE_WARNING}`)
+  const ok = await useConfirm().confirm({
+    title: `Bỏ ${rows.length} sản phẩm khỏi batch ${code}`,
+    message: lines.join('\n\n'),
+    items: rows.map((r) => `${r.internal_code} · ${r.sku_code}${Number(r.quantity) > 1 ? ` · SL ${r.quantity}` : ''}`),
+    tone: 'warning',
+    confirmText: `Bỏ ${rows.length} mã khỏi batch`,
+  })
+  if (!ok) return
+  removingItems.value = true
+  try {
+    const { data } = await batchesApi.removeItems(batch.value.id, {
+      batch_item_ids: rows.map((r) => r.batch_item_id),
+    })
+    toast.success(`Đã bỏ ${data.removed} sản phẩm khỏi batch ${data.batch_code} — đã trả về màn Tạo batch.`)
+    if (data.production_files_stale) toast.push(data.warning || FILES_STALE_WARNING, 'info', 8000)
+    removeSel.clear()
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    removingItems.value = false
+    // Thành công hay bị từ chối (thường vì batch vừa đổi) đều tải lại cho khớp thực tế.
+    await reload()
+  }
+}
 
 const printingLabels = ref(false)
 async function printLabels() {
@@ -1063,11 +1144,47 @@ async function printLabels() {
               <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground">{{ stageCounts[f.value] }}</span>
             </button>
           </div>
+          <!-- Bỏ khỏi batch: trượt xuống khi có mã được tick. -->
+          <UiBulkBar v-if="canRemoveItems" :count="removeSel.count.value" noun="mã" @clear="removeSel.clear()">
+            <template #note>
+              <span v-if="removeEmptiesBatch" class="text-xs font-medium text-rose-600 dark:text-rose-400">
+                Bỏ hết thì batch rỗng — dùng “Xoá batch”.
+              </span>
+              <span v-else-if="hasProductionFiles" class="text-xs text-amber-700 dark:text-amber-400">
+                {{ FILES_STALE_WARNING }}
+              </span>
+            </template>
+            <button
+              class="btn-danger"
+              :disabled="removingItems || removeEmptiesBatch"
+              :title="removeEmptiesBatch ? 'Bỏ hết sản phẩm thì batch rỗng — dùng Xoá batch' : 'Các mã đã chọn rời batch, quay về màn Tạo batch'"
+              @click="removeSelectedItems"
+            >
+              <UiSpinner v-if="removingItems" :size="16" />
+              <UiIcon v-else name="trash" :size="16" /> Bỏ khỏi batch ({{ removeSel.count.value }})
+            </button>
+          </UiBulkBar>
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-border">
               <thead class="bg-card">
                 <tr>
-                  <th class="table-th sticky left-0 z-20 bg-card">Mã nội bộ</th>
+                  <th class="table-th sticky left-0 z-20 bg-card">
+                    <!-- Ô tick nằm chung ô Mã nội bộ để giữ cột dính bên trái khi cuộn ngang. -->
+                    <span class="inline-flex items-center gap-2">
+                      <input
+                        v-if="canRemoveItems"
+                        type="checkbox"
+                        class="h-4 w-4 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed"
+                        :checked="removeSel.allSelected.value"
+                        :indeterminate.prop="removeSel.someSelected.value"
+                        :disabled="!removableVisible.length"
+                        :title="removableVisible.length ? 'Chọn tất cả mã đang hiện để bỏ khỏi batch' : 'Không có mã nào bỏ được ở nhóm này'"
+                        aria-label="Chọn tất cả mã đang hiện"
+                        @change="removeSel.toggleAll()"
+                      />
+                      Mã nội bộ
+                    </span>
+                  </th>
                   <!-- STT đứng ngay sau Mã nội bộ, xa cột SL — anh Kiên 10/11: thợ nhìn nhầm STT thành số lượng -->
                   <th class="table-th" title="Số thứ tự của sản phẩm trong batch, theo thứ tự tem QR và file Excel">STT</th>
                   <th class="table-th">Seller</th>
@@ -1088,7 +1205,29 @@ async function printLabels() {
                   <td colspan="13" class="table-td py-6 text-center text-sm text-muted-foreground">Không có sản phẩm nào ở nhóm này.</td>
                 </tr>
                 <tr v-for="(r, idx) in tableRows" :key="idx" class="group hover:bg-muted">
-                  <td class="table-td sticky left-0 z-10 bg-card font-medium text-foreground group-hover:bg-muted">{{ r.display_code }}</td>
+                  <td class="table-td sticky left-0 z-10 bg-card font-medium text-foreground group-hover:bg-muted">
+                    <!-- Dòng tách theo SL (…-1/5, …-2/5) cùng một mã: tick dòng nào cũng là
+                         tick cả mã — cả mã rời batch, không bỏ lẻ từng cái. -->
+                    <span class="inline-flex items-center gap-2">
+                      <!-- title đặt ở span bọc: ô bị disabled không nhận chuột nên
+                           một số trình duyệt không hiện tooltip của chính nó. -->
+                      <span
+                        v-if="canRemoveItems"
+                        class="inline-flex"
+                        :title="removeBlockReason(r) || `Chọn ${r.internal_code} để bỏ khỏi batch`"
+                      >
+                        <input
+                          type="checkbox"
+                          class="h-4 w-4 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+                          :checked="removeSel.isSelected(r.batch_item_id)"
+                          :disabled="!!removeBlockReason(r)"
+                          :aria-label="`Chọn ${r.internal_code} để bỏ khỏi batch`"
+                          @change="removeSel.toggle(r.batch_item_id)"
+                        />
+                      </span>
+                      {{ r.display_code }}
+                    </span>
+                  </td>
                   <td class="table-td text-xs font-semibold text-foreground">{{ Number(r.sequence) > 0 ? r.sequence : '—' }}</td>
                   <td class="table-td whitespace-nowrap">{{ r.seller_name || '—' }}</td>
                   <td class="table-td whitespace-nowrap">

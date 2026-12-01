@@ -82,6 +82,7 @@ export const AUDIT_ACTION: Record<string, ActionMeta> = {
   BATCH_STATUS_UPDATE: { label: 'Đổi trạng thái lô', tone: 'blue' },
   BATCH_LINK_ADD: { label: 'Gắn file in/cắt cho lô', tone: 'blue' },
   BATCH_LINK_UPDATE: { label: 'Đổi file in/cắt của lô', tone: 'blue' },
+  BATCH_REMOVE_ITEMS: { label: 'Bỏ sản phẩm khỏi lô', tone: 'amber' },
 
   // Kiểm hàng (QC)
   QC_SCAN: { label: 'Quét kiểm hàng', tone: 'neutral' },
