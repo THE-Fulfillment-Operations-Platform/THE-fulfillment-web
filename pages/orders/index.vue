@@ -26,6 +26,13 @@ import {
   type ItemBatch,
 } from '~/utils/item'
 import { PRODUCTION_FILES_READY } from '~/utils/batch'
+import {
+  ITEM_STATUS_FILES_READY as FILES_READY,
+  ITEM_STATUS_HANDED_OVER as HANDED_OVER,
+  ITEM_STATUS_PACKED as PACKED,
+  itemStatusFromQuery,
+  itemStatusParams as statusParams,
+} from '~/utils/itemStatusFilter'
 import { useApiResource } from '~/composables/useApiResource'
 import { formatDate, formatDateTime, isValidUrl } from '~/utils/format'
 import { useToastStore } from '~/stores/toast'
@@ -39,45 +46,10 @@ import { errorMessage } from '~/utils/api-error'
 // Bấm vào bất kỳ đâu trên một dòng là vào thẳng chi tiết (xem useRowLink).
 const { rowLinkAttrs } = useRowLink()
 
-// "Đã bàn giao" nằm chung ô lọc trạng thái nhưng không phải một trạng thái nội
-// bộ: đơn đã bàn giao THE thì sản phẩm vẫn đứng ở Đã QC. Nó lọc theo trạng thái
-// của đơn (đã bàn giao / đã gửi đi / đã giao) — đúng nhóm mà orderStatusBadge
-// thôi hiện khâu nội bộ (isHandedOver) — nên gửi đi bằng ?handed_over, không phải
-// ?status. Ngược lại, chọn "Đã QC" thì API loại các dòng của đơn nhóm này ra.
-const HANDED_OVER = 'HANDED_OVER'
-// Tương tự: "Đã đóng gói" là trạng thái của đơn (seller_status PACKED), gửi bằng ?packed.
-const PACKED = 'PACKED'
-// "Đã có file SX" (anh Kiên 19/11, #6360) cũng không lưu DB — y như màn Batch: là
-// sản phẩm Chờ xử lý mà mọi phần sản xuất còn sống đã nằm trong batch có đủ link in
-// + cắt. Lọc ở backend (?files=ready) để phân trang và tổng đúng; "Chờ xử lý" vì
-// thế chỉ còn sản phẩm chưa có file (?files=missing), khớp chip trên bảng.
-const FILES_READY = 'FILES_READY'
-
-// Giá trị ô "Trạng thái nội bộ" (chọn NHIỀU, chủ xưởng 22/11) → tham số API. Dùng
-// chung cho danh sách và các nút xuất, để bộ lọc không bao giờ lệch giữa hai nơi.
-//   - Chọn MỘT mục: đúng tham số kiểu cũ như trước (handed_over / packed / status +
-//     files) — y hệt bản trước, chạy được cả với API chưa cập nhật.
-//   - Chọn NHIỀU: ?status=a,b,c — mỗi mục một token, API OR với nhau (xem
-//     repositories/status_filter.go bên API): FILES_READY, PACKED, HANDED_OVER,
-//     QC_PASSED ("Đã QC" như chip: đơn còn trong xưởng), PRINTED, CUT giữ nguyên;
-//     "Chờ xử lý" đổi thành FILES_MISSING (PENDING trần là MỌI sản phẩm PENDING).
-function statusParams(list: string[]): {
-  status?: string
-  files?: 'ready' | 'missing'
-  handed_over?: boolean
-  packed?: boolean
-} {
-  if (!list.length) return {}
-  if (list.length === 1) {
-    const v = list[0]
-    if (v === HANDED_OVER) return { handed_over: true }
-    if (v === PACKED) return { packed: true }
-    if (v === FILES_READY) return { status: 'PENDING', files: 'ready' }
-    if (v === 'PENDING') return { status: 'PENDING', files: 'missing' }
-    return { status: v }
-  }
-  return { status: list.map((v) => (v === 'PENDING' ? 'FILES_MISSING' : v)).join(',') }
-}
+// Ô "Trạng thái nội bộ" (chọn NHIỀU) → tham số API: utils/itemStatusFilter, dùng
+// chung cho danh sách, các nút xuất và các ô từng chặng ở Tổng quan, để bộ lọc
+// không bao giờ lệch giữa các nơi. "Đã bàn giao", "Đã đóng gói", "Đã có file SX"
+// không phải trạng thái lưu DB — xem chú thích ở đó.
 
 // Item-level operational view (matches Wireframe 02). Filters map to the
 // /api/items query the backend actually supports.
@@ -107,6 +79,41 @@ const filters = reactive({
   page_size: 20,
 })
 usePersistedFilters('orders', filters)
+
+// Mọi ô lọc về "Tất cả" (giữ số dòng/trang) — nút Xóa bộ lọc và lối mở từ Tổng quan.
+function clearFilterFields() {
+  filters.seller_id = []
+  filters.store_order_id = ''
+  filters.sku = ''
+  filters.internal_code = ''
+  filters.status = []
+  filters.review_status = ''
+  filters.warranty = ''
+  filters.label = ''
+  filters.channel = ''
+  filters.material_id = ''
+  filters.batch = ''
+  filters.date_from = ''
+  filters.date_to = ''
+}
+
+// Mở từ một ô chặng ở Tổng quan (/orders?status=FILES_READY…, anh Kiên 01/12): URL
+// thắng bản lọc đã nhớ — mọi ô khác về "Tất cả", chỉ lọc đúng trạng thái đó, trang 1,
+// để danh sách ra đúng con số trên ô. Xong thì gỡ ?status khỏi URL: từ đó bộ lọc
+// sống như thường (nhớ trong phiên, F5 không áp lại URL đè lên lựa chọn mới).
+const route = useRoute()
+const router = useRouter()
+const statusFromUrl = itemStatusFromQuery(route.query.status)
+if (statusFromUrl) {
+  clearFilterFields()
+  filters.status = statusFromUrl
+  filters.page = 1
+}
+onMounted(() => {
+  if (route.query.status === undefined) return
+  const { status: _status, ...rest } = route.query
+  void router.replace({ query: rest })
+})
 
 
 // Server-side sort. Empty `by` = backend default (newest first). Sorting SKU/date/
@@ -304,19 +311,7 @@ function applyFilters() {
 }
 
 function resetFilters() {
-  filters.seller_id = []
-  filters.store_order_id = ''
-  filters.sku = ''
-  filters.internal_code = ''
-  filters.status = []
-  filters.review_status = ''
-  filters.warranty = ''
-  filters.label = ''
-  filters.channel = ''
-  filters.material_id = ''
-  filters.batch = ''
-  filters.date_from = ''
-  filters.date_to = ''
+  clearFilterFields()
   applyFilters()
 }
 

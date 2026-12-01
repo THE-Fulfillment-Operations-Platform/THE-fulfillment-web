@@ -5,7 +5,7 @@ export interface ItemListParams extends ListParams {
   sku?: string
   // = internal_status. Một hoặc nhiều giá trị phẩy ngăn cách, OR với nhau; khi chọn
   // nhiều còn có token gộp FILES_READY / FILES_MISSING / PACKED / HANDED_OVER (xem
-  // statusParams() ở pages/orders/index.vue).
+  // itemStatusParams() ở utils/itemStatusFilter.ts).
   status?: string
   // Chỉ sản phẩm của đơn đã rời xưởng (bàn giao THE / đã gửi đi / đã giao) —
   // nhãn "Đã bàn giao" ở cột Trạng thái, đọc từ seller_status của đơn.
