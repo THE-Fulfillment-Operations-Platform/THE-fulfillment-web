@@ -149,13 +149,30 @@ export const RETIRED_IMPORT_COLUMNS = [
   'ShippingEmail',
 ] as const
 
-export function importTemplateCsv(): string {
-  const header = IMPORT_COLUMNS.join(',')
+// "Dịch vụ gửi": BẮT BUỘC trên file của XƯỞNG (màn Import đơn) từ 01/12/2026 —
+// backend từ chối file thiếu cột và đơn để trống. File của seller không có cột
+// này (seller không chọn đơn vị gửi), nên nó không nằm trong IMPORT_COLUMNS.
+export const CHANNEL_COLUMN = 'Dịch vụ gửi'
+export const INTERNAL_IMPORT_COLUMNS = [...IMPORT_COLUMNS, CHANNEL_COLUMN] as const
+
+// Các cách viết tiêu đề cột Dịch vụ gửi mà backend nhận (headerToField trong
+// import_service.go: bỏ khoảng trắng / _ / -, chữ thường). Giữ khớp backend.
+const CHANNEL_HEADER_KEYS = new Set([
+  'dịchvụgửi', 'dichvugui', 'dịchvụgửihàng', 'dichvuguihang', 'đơnvịgửi', 'donvigui', 'shippingchannel',
+])
+export function isChannelColumn(header: string): boolean {
+  const key = header.normalize('NFC').trim().toLowerCase().replace(/[\s_-]/g, '').replace(/\((nếucó|neuco)\)$/, '')
+  return CHANNEL_HEADER_KEYS.has(key)
+}
+
+/** withChannel: bản cho màn Import đơn của xưởng — thêm cột Dịch vụ gửi (bắt buộc), dòng mẫu ghi THE. */
+export function importTemplateCsv(withChannel = false): string {
+  const header = (withChannel ? INTERNAL_IMPORT_COLUMNS : IMPORT_COLUMNS).join(',')
   // Two rows of ONE order (same ORDER ID = one order, two products): a one-sided
   // product and a two-sided one, so the designBack column has a worked example.
   const sample = [
     'SELLER01,acc-001,Etsy-Demo,2026-08-20,John Doe,12 Main St,,Austin,TX,73301,US,Etsy-9001,WOOD-01,IMG-9001,1,https://designs.example.com/9001-front.png,,https://mockups.example.com/etsy-9001-1.png,Hello,+1900000000,First order',
     'SELLER01,acc-001,Etsy-Demo,2026-08-20,John Doe,12 Main St,,Austin,TX,73301,US,Etsy-9001,MICA-02,IMG-9002,2,https://designs.example.com/9002-front.png,https://designs.example.com/9002-back.png,https://mockups.example.com/etsy-9001-2.png,,+1900000000,',
-  ]
+  ].map((r) => (withChannel ? `${r},THE` : r))
   return [header, ...sample].join('\n')
 }

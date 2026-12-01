@@ -72,16 +72,14 @@ const order = reactive({
   country: 'US',
   phone: '2025550123',
   note: '',
-  // Tên đơn vị gửi (cột "Dịch vụ gửi"); '' = để hệ thống tự chọn.
+  // Tên đơn vị gửi (cột "Dịch vụ gửi") — BẮT BUỘC như file import của xưởng
+  // (01/12/2026): không có lựa chọn trống, phải chọn trước khi tạo.
   channel: '',
 })
 
 const shippingChannels = useShippingChannels()
 onMounted(() => shippingChannels.load())
-const channelOptions = computed(() => [
-  { value: '', label: 'Tự động' },
-  ...shippingChannels.active.value.map((c) => ({ value: c.name, label: c.name })),
-])
+const channelOptions = computed(() => shippingChannels.active.value.map((c) => ({ value: c.name, label: c.name })))
 
 interface ItemLine {
   sku: string
@@ -146,6 +144,10 @@ async function submit() {
   created.value = null
   if (!order.sellerId) {
     formError.value = 'Chọn seller trước.'
+    return
+  }
+  if (!order.channel) {
+    formError.value = 'Chọn Dịch vụ gửi (bắt buộc).'
     return
   }
   creating.value = true
@@ -263,8 +265,13 @@ function another() {
             <textarea id="o-note" v-model="order.note" rows="2" class="input" />
           </div>
           <div class="col-span-2">
-            <label class="label">Dịch vụ gửi (tuỳ chọn)</label>
-            <UiSelect v-model="order.channel" :options="channelOptions" aria-label="Dịch vụ gửi" />
+            <label class="label">Dịch vụ gửi <span class="text-rose-600 dark:text-rose-400">*</span></label>
+            <UiSelect
+              v-model="order.channel"
+              :options="channelOptions"
+              placeholder="Chọn đơn vị gửi…"
+              aria-label="Dịch vụ gửi (bắt buộc)"
+            />
           </div>
         </div>
       </div>

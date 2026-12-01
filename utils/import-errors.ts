@@ -163,17 +163,23 @@ const IMPORT_ERROR_VI: Record<string, ImportErrorVi> = {
     detail: 'Hệ thống tạm thời chưa kiểm tra được đơn có trùng hay không.',
     suggestion: 'Thử import lại sau ít phút.',
   },
-  // Cột "Dịch vụ gửi" — lỗi CẢ ĐƠN (mọi dòng cùng ORDER ID). detail để trống: lấy
-  // câu của backend, vì nó nêu đúng tên đã ghi ("Dịch vụ gửi "X" không có…").
+  // Cột "Dịch vụ gửi" (bắt buộc từ 01/12/2026) — lỗi CẢ ĐƠN (mọi dòng cùng ORDER
+  // ID). detail để trống: lấy câu của backend, vì nó nêu đúng tên đã ghi
+  // ("Dịch vụ gửi "X" không có…").
+  CHANNEL_MISSING: {
+    label: 'Chưa điền Dịch vụ gửi',
+    detail: '',
+    suggestion: 'Cột Dịch vụ gửi là bắt buộc: ghi tên đơn vị gửi ở Cài đặt → Đơn vị gửi (vd. THE, GKE) cho đơn này, rồi Validate lại.',
+  },
   CHANNEL_UNKNOWN: {
     label: 'Dịch vụ gửi không có trong danh mục',
     detail: '',
-    suggestion: 'Ghi đúng tên ở Cài đặt → Đơn vị gửi (vd. GKE), hoặc để trống để hệ thống tự chọn, rồi Validate lại.',
+    suggestion: 'Ghi đúng tên ở Cài đặt → Đơn vị gửi (vd. THE, GKE), rồi Validate lại.',
   },
   CHANNEL_INACTIVE: {
     label: 'Đơn vị gửi đang ngừng dùng',
     detail: '',
-    suggestion: 'Dùng lại đơn vị đó ở Cài đặt → Đơn vị gửi, hoặc sửa / để trống cột Dịch vụ gửi.',
+    suggestion: 'Dùng lại đơn vị đó ở Cài đặt → Đơn vị gửi, hoặc sửa cột Dịch vụ gửi sang đơn vị đang dùng.',
   },
   CHANNEL_CONFLICT: {
     label: 'Dịch vụ gửi khác nhau trong cùng một đơn',
