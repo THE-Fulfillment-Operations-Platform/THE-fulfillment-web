@@ -132,10 +132,12 @@ export interface LabelScanResult extends OrderChannelView {
 }
 
 /**
- * Chọn đơn vị gửi cho một đơn: shipping_channel_id = chọn hẳn (link label không
- * ghi đè nữa); auto = bỏ lựa chọn, để link label quyết định lại.
+ * Chọn đơn vị gửi cho một đơn. Phải khớp link label của đơn: đơn có link không
+ * chọn được đơn vị mặc định (THE); link thuộc tên miền hãng X thì phải chọn X.
  */
-export type SetShippingChannelInput = { shipping_channel_id: number } | { auto: true }
+export interface SetShippingChannelInput {
+  shipping_channel_id: number
+}
 
 export interface OrderChannelResult extends OrderChannelView {
   order_id: number

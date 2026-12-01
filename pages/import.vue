@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { importsApi, sellersApi } from '~/services/api'
 import type { ImportPreview, ImportRow, MultiSellerImportPreview, Seller, SellerImportShare } from '~/types'
-import { parseCsv, importTemplateCsv, isChannelColumn, INTERNAL_IMPORT_COLUMNS } from '~/utils/csv'
+import { parseCsv, importTemplateCsv, IMPORT_COLUMNS, WORKSHOP_IMPORT_COLUMNS } from '~/utils/csv'
 import { importErrorVi } from '~/utils/import-errors'
 import { refreshActionCounts } from '~/composables/useActionCounts'
 import { errorMessage } from '~/utils/api-error'
@@ -94,14 +94,12 @@ function onDrop(e: DragEvent) {
 // hành. Backend mới map cả nhãn template mới lẫn nhãn cũ (StoreOrderID,
 // ShippingName…), nên lọc ở đây chỉ làm mất dữ liệu của người còn dùng file cũ —
 // và mất im lặng, đúng thứ vừa được sửa ở backend.
-// Riêng cột "Dịch vụ gửi" (bắt buộc) gửi cả ô trống: backend cần biết file CÓ cột
-// để báo đúng "Chưa điền Dịch vụ gửi" theo đơn, thay vì "File thiếu cột".
 function rowsFromCsv(): ImportRow[] {
   const parsed = parseCsv(csvText.value)
   return parsed.map((r) => {
     const row: Record<string, string> = {}
     for (const [col, value] of Object.entries(r)) {
-      if (col && value !== undefined && (value !== '' || isChannelColumn(col))) row[col] = value
+      if (col && value !== undefined && value !== '') row[col] = value
     }
     return row as unknown as ImportRow
   })
@@ -290,7 +288,7 @@ function masterDataLink(code?: string) {
         <button
           class="btn-secondary"
           :disabled="downloadingTemplate"
-          title="File mẫu .xlsx — cột Dịch vụ gửi là bắt buộc (ghi tên đơn vị gửi, vd THE, GKE)"
+          title="File mẫu .xlsx — có 2 cột tuỳ chọn: Link label và Dịch vụ gửi (để trống = THE; đơn đi hãng khác ghi tên hãng, vd GKE)"
           @click="downloadTemplate"
         >
           <UiSpinner v-if="downloadingTemplate" :size="16" />
@@ -370,7 +368,10 @@ function masterDataLink(code?: string) {
 
         <div class="mt-4 border-t border-border pt-3">
           <p class="mb-1 text-xs font-medium text-muted-foreground">Cột dữ liệu cần có</p>
-          <p class="text-[11px] leading-relaxed text-muted-foreground">{{ INTERNAL_IMPORT_COLUMNS.join(', ') }}</p>
+          <p class="text-[11px] leading-relaxed text-muted-foreground">{{ IMPORT_COLUMNS.join(', ') }}</p>
+          <p class="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+            Cột tuỳ chọn của xưởng: {{ WORKSHOP_IMPORT_COLUMNS.join(', ') }}
+          </p>
           <p class="mt-2 text-[11px] leading-relaxed text-muted-foreground">
             <b class="text-foreground">DESIGN ORDER</b>: link (hoặc mã) design mặt trước — <b class="text-foreground">bắt buộc</b> mọi dòng.
             <b class="text-foreground">Mockup</b>: link ảnh mockup http(s) để QC đối chiếu — <b class="text-foreground">bắt buộc</b> mọi dòng.
@@ -378,9 +379,10 @@ function masterDataLink(code?: string) {
             <b class="text-foreground">designBack</b>: link design mặt sau — chỉ điền khi sản phẩm in 2 mặt; để trống nếu chỉ in 1 mặt.
           </p>
           <p class="mt-2 text-[11px] leading-relaxed text-muted-foreground" data-testid="channel-column-note">
-            <b class="text-foreground">Dịch vụ gửi</b> — <b class="text-foreground">bắt buộc</b>: ghi đúng tên đơn vị gửi ở
-            Cài đặt → Đơn vị gửi (vd. THE, GKE), một giá trị cho cả đơn (ghi ở dòng đầu của đơn là đủ). File thiếu cột này
-            bị từ chối cả file; đơn để trống, ghi tên lạ, hoặc các dòng cùng ORDER ID ghi khác nhau thì cả đơn bị báo lỗi.
+            <b class="text-foreground">Dịch vụ gửi</b> (tuỳ chọn): để trống = THE (đơn vị mặc định); đơn đi hãng khác ghi tên
+            hãng, vd GKE — đúng tên trong Cài đặt → Đơn vị gửi, một giá trị cho cả đơn (ghi ở dòng đầu là đủ).
+            <b class="text-foreground">Link label</b> (tuỳ chọn): link PDF label mua ngoài (http/https). Đơn có link label
+            phải ghi tên hãng ở Dịch vụ gửi — để trống hoặc ghi THE thì cả đơn bị báo lỗi. Link label không tự đổi đơn vị gửi.
           </p>
         </div>
       </div>

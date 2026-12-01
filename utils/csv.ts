@@ -149,25 +149,15 @@ export const RETIRED_IMPORT_COLUMNS = [
   'ShippingEmail',
 ] as const
 
-// "Dịch vụ gửi": BẮT BUỘC trên file của XƯỞNG (màn Import đơn) từ 01/12/2026 —
-// backend từ chối file thiếu cột và đơn để trống. File của seller không có cột
-// này (seller không chọn đơn vị gửi), nên nó không nằm trong IMPORT_COLUMNS.
-export const CHANNEL_COLUMN = 'Dịch vụ gửi'
-export const INTERNAL_IMPORT_COLUMNS = [...IMPORT_COLUMNS, CHANNEL_COLUMN] as const
+// Hai cột TUỲ CHỌN chỉ file của XƯỞNG (màn Import đơn) dùng — file của seller
+// không có, và seller tải lên thì backend bỏ qua: "Link label" (link PDF label mua
+// ngoài) và "Dịch vụ gửi" (trống = THE, đơn vị mặc định; đơn có link label phải
+// ghi tên hãng, vd GKE). Không nằm trong IMPORT_COLUMNS (cột cần có).
+export const WORKSHOP_IMPORT_COLUMNS = ['Link label', 'Dịch vụ gửi'] as const
 
-// Các cách viết tiêu đề cột Dịch vụ gửi mà backend nhận (headerToField trong
-// import_service.go: bỏ khoảng trắng / _ / -, chữ thường). Giữ khớp backend.
-const CHANNEL_HEADER_KEYS = new Set([
-  'dịchvụgửi', 'dichvugui', 'dịchvụgửihàng', 'dichvuguihang', 'đơnvịgửi', 'donvigui', 'shippingchannel',
-])
-export function isChannelColumn(header: string): boolean {
-  const key = header.normalize('NFC').trim().toLowerCase().replace(/[\s_-]/g, '').replace(/\((nếucó|neuco)\)$/, '')
-  return CHANNEL_HEADER_KEYS.has(key)
-}
-
-/** withChannel: bản cho màn Import đơn của xưởng — thêm cột Dịch vụ gửi (bắt buộc), dòng mẫu ghi THE. */
+/** withChannel: bản cho màn Import đơn của xưởng — thêm cột Dịch vụ gửi, dòng mẫu ghi THE. */
 export function importTemplateCsv(withChannel = false): string {
-  const header = (withChannel ? INTERNAL_IMPORT_COLUMNS : IMPORT_COLUMNS).join(',')
+  const header = (withChannel ? [...IMPORT_COLUMNS, 'Dịch vụ gửi'] : IMPORT_COLUMNS).join(',')
   // Two rows of ONE order (same ORDER ID = one order, two products): a one-sided
   // product and a two-sided one, so the designBack column has a worked example.
   const sample = [

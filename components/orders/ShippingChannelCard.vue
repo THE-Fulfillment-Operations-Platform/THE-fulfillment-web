@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// "Đơn vị gửi" của đơn ở trang chi tiết: đơn đi THE hay GKE… và vì sao (tự nhận
-// theo link label, hay có người chọn hẳn). Người có quyền Đơn hàng — Thao tác đổi
-// được: chọn một đơn vị (chọn hẳn — link label không ghi đè nữa) hoặc "Tự động"
-// (bỏ lựa chọn, link label quyết định lại).
+// "Đơn vị gửi" của đơn ở trang chi tiết: đơn đi THE hay GKE… Đơn vị CHỈ đến từ cột
+// "Dịch vụ gửi" lúc import hoặc chọn tay; để trống = THE (đơn vị mặc định). Link
+// label không bao giờ tự đổi đơn vị. Người có quyền Đơn hàng — Thao tác chọn lại
+// được. Đơn có link label không chọn được đơn vị mặc định (THE không gửi đơn có
+// label ngoài) — API kiểm lại, kể cả link thuộc tên miền của hãng khác.
 import { ordersApi } from '~/services/api'
 import ChannelBadge from '~/components/orders/ChannelBadge.vue'
 import { useShippingChannels } from '~/composables/useShippingChannels'
@@ -25,26 +26,26 @@ const canEdit = computed(() => auth.can('orders.manage'))
 const channels = useShippingChannels()
 onMounted(() => channels.load())
 
-const AUTO = 'auto'
 const choice = ref<string>('')
 watch(
-  () => [props.channelId, props.explicit] as const,
-  ([id, explicit]) => {
-    choice.value = explicit && id != null ? String(id) : AUTO
+  () => props.channelId,
+  (id) => {
+    choice.value = id != null ? String(id) : ''
   },
   { immediate: true },
 )
-const options = computed(() => [
-  { value: AUTO, label: 'Tự động (theo link label)' },
-  ...channels.active.value.map((c) => ({ value: String(c.id), label: c.name })),
-])
-const current = computed(() => (props.explicit && props.channelId != null ? String(props.channelId) : AUTO))
-const dirty = computed(() => choice.value !== current.value)
+// Đơn có link label: bỏ đơn vị mặc định khỏi danh sách (không chọn được).
+const options = computed(() =>
+  channels.active.value
+    .filter((c) => !(props.hasLabel && c.is_default_no_label))
+    .map((c) => ({ value: String(c.id), label: c.name })),
+)
+const dirty = computed(() => choice.value !== '' && choice.value !== (props.channelId != null ? String(props.channelId) : ''))
 
 const how = computed(() => {
-  if (props.channelId == null) return 'Chưa rõ — link label không khớp đơn vị gửi nào. Chọn đơn vị ở đây hoặc ở Quét in label.'
-  if (props.explicit) return 'Đã chọn hẳn (file import cột Dịch vụ gửi, hoặc chọn tay) — đổi link label không làm đổi.'
-  return props.hasLabel ? 'Tự nhận theo tên miền của link label.' : 'Đơn không có label ngoài → đơn vị mặc định.'
+  if (props.channelId == null) return 'Chưa rõ (đơn cũ có link label, chưa có đơn vị) — chọn hãng của label ở đây hoặc ở Quét in label.'
+  if (props.explicit) return 'Đã ghi ở cột Dịch vụ gửi hoặc chọn tay.'
+  return 'Đơn vị mặc định — cột Dịch vụ gửi để trống.'
 })
 
 const saving = ref(false)
@@ -52,12 +53,8 @@ async function save() {
   if (saving.value || !dirty.value) return
   saving.value = true
   try {
-    const body = choice.value === AUTO ? ({ auto: true } as const) : { shipping_channel_id: Number(choice.value) }
-    const { data } = await ordersApi.setShippingChannel(props.orderId, body)
-    toast.success(
-      `Đơn ${props.internalCode}: ${data.channel_unknown ? 'chưa rõ đơn vị gửi' : `đi ${data.shipping_channel_name}`}` +
-        (choice.value === AUTO ? ' (tự động)' : ''),
-    )
+    const { data } = await ordersApi.setShippingChannel(props.orderId, { shipping_channel_id: Number(choice.value) })
+    toast.success(`Đơn ${props.internalCode}: đi ${data.shipping_channel_name}`)
     emit('changed')
   } catch (e) {
     toast.error(errorMessage(e))
@@ -74,8 +71,11 @@ async function save() {
       <ChannelBadge :channel-id="channelId" :explicit="explicit" size="md" />
     </div>
     <p class="mt-1 text-xs text-muted-foreground">{{ how }}</p>
+    <p v-if="hasLabel" class="mt-1 text-xs text-muted-foreground">
+      Đơn có link label phải đi đúng hãng của label (không đi THE).
+    </p>
     <div v-if="canEdit" class="mt-3 flex flex-col gap-2 sm:flex-row">
-      <UiSelect v-model="choice" :options="options" aria-label="Đổi đơn vị gửi" class="flex-1" />
+      <UiSelect v-model="choice" :options="options" placeholder="Chọn đơn vị gửi…" aria-label="Đổi đơn vị gửi" class="flex-1" />
       <button type="button" class="btn-primary px-3 py-1.5 text-xs" :disabled="!dirty || saving" @click="save">
         <UiSpinner v-if="saving" :size="14" /> Lưu
       </button>

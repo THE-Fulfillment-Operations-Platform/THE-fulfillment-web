@@ -31,7 +31,7 @@ async function clearLink() {
     message:
       `Gỡ link label ngoài của đơn ${props.internalCode}? Đơn sẽ không còn in được label này bằng "In label" / "Quét in label", ` +
       'và từ lúc đó "Tạo label THE" sẽ tạo label THE (tốn phí). Nếu label ngoài đã được dán lên kiện thì đừng gỡ — sẽ có 2 label cho 1 kiện. ' +
-      'Muốn có lại link phải nhập lại bằng Excel.',
+      'Đơn vị gửi giữ nguyên — muốn đi THE thì đổi ở khối Đơn vị gửi. Muốn có lại link phải nhập lại bằng Excel.',
     confirmText: 'Gỡ link',
     tone: 'danger',
   })

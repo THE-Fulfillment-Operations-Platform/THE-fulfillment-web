@@ -3,8 +3,9 @@
 //
 // Cột "Link label" (tuỳ chọn) là link PDF label mua ở hãng ngoài; kho in nó ở
 // màn Chờ gửi hàng. Cột Mã vận đơn cũng tuỳ chọn — file chỉ có link cũng được.
-// Cột "Dịch vụ gửi" (tuỳ chọn) chọn hẳn đơn vị gửi của đơn (tên trong Cài đặt →
-// Đơn vị gửi); để trống thì đơn vị tự nhận theo link label.
+// Cột "Dịch vụ gửi" (tuỳ chọn) chọn đơn vị gửi của đơn (tên trong Cài đặt → Đơn vị
+// gửi). Link label KHÔNG đổi đơn vị: gắn link cho đơn đang đi THE thì dòng đó phải
+// ghi Dịch vụ gửi (vd GKE), nếu không là dòng lỗi.
 // Một cú tick "ghi đè" chung cho mã vận đơn, link và đơn vị gửi đã có khác.
 //
 // Luồng 3 bước, không bước nào ghi dữ liệu cho tới khi CS bấm xác nhận:
@@ -239,6 +240,7 @@ const ISSUE_LABEL: Record<string, string> = {
   BAD_LABEL: 'Link label sai',
   SHARED_LABEL: '1 link dán nhiều đơn',
   BAD_CHANNEL: 'Dịch vụ gửi sai',
+  CHANNEL_LINK_MISMATCH: 'Link label không khớp Dịch vụ gửi',
 }
 
 // Lý do từ backend chỉ hiện khi nó nói thêm được gì so với nhãn — vài mã lỗi
@@ -262,8 +264,8 @@ function issueDetail(it: TrackingImportIssue): string {
           <span class="font-medium text-foreground">Mã vận đơn</span> và/hoặc
           <span class="font-medium text-foreground">Link label</span> (link PDF label mua ở hãng
           ngoài — kho sẽ in từ màn Chờ gửi hàng; nhiều dòng cùng mã đơn dùng chung 1 link được), tuỳ chọn thêm
-          <span class="font-medium text-foreground">Dịch vụ gửi</span> (tên đơn vị gửi ở Cài đặt → Đơn vị gửi, vd. GKE —
-          để trống thì hệ thống tự nhận theo link label).
+          <span class="font-medium text-foreground">Dịch vụ gửi</span> (tên đơn vị gửi ở Cài đặt → Đơn vị gửi, vd. GKE).
+          Đơn đang đi THE mà gắn link label thì phải ghi Dịch vụ gửi (vd. GKE) — link label không tự đổi đơn vị gửi.
           Hệ thống đối chiếu từng dòng
           và <span class="font-medium text-foreground">chưa ghi gì</span> cho tới khi bạn xác nhận.
           Cũng nhận lại chính file <span class="font-medium text-foreground">Xuất Excel</span> của

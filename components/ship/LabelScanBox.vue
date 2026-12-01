@@ -13,8 +13,10 @@ import { CHANNEL_UNKNOWN_CLASSES, channelColorClasses } from '~/utils/shippingCh
 //
 // Mỗi lần quét: banner TO, màu của đơn vị gửi ("ĐI GKE", "ĐI THE") + một tiếng bíp,
 // đứng yên tới lần quét sau — người đóng hàng nhìn từ xa là biết bỏ kiện vào đống
-// nào. Đơn "Chưa rõ đơn vị gửi" (label ngoài từ host lạ): banner đỏ, bíp hai tiếng
-// trầm, KHÔNG in cho tới khi chọn đơn vị (lưu hẳn vào đơn) — rồi mới in.
+// nào. Đơn "Chưa rõ đơn vị gửi" (chỉ còn ở đơn cũ có link label mà chưa có đơn vị):
+// banner đỏ, bíp hai tiếng trầm, KHÔNG in cho tới khi chọn hãng của label (lưu hẳn
+// vào đơn) — rồi mới in. Đơn vị mặc định (THE) không có trong danh sách chọn: đơn
+// có link label không đi THE.
 //
 // Label hiện trong modal dùng chung (useLabelPrint) rồi tự mở hộp in. In xong thì
 // modal tự đóng và focus trả về ô quét để quét tiếp. Quét mã mới khi modal còn mở
@@ -90,7 +92,9 @@ const banner = ref<Banner | null>(null)
 let scanSeq = 0
 const pick = ref<string>('')
 const savingPick = ref(false)
-const pickOptions = computed(() => channels.active.value.map((c) => ({ value: String(c.id), label: c.name })))
+const pickOptions = computed(() =>
+  channels.active.value.filter((c) => !c.is_default_no_label).map((c) => ({ value: String(c.id), label: c.name })),
+)
 
 function showBanner(seq: number, b: Banner) {
   if (seq !== scanSeq) return
@@ -364,7 +368,7 @@ function lineClass(o: Outcome) {
       </p>
       <template v-if="banner.channel.unknown">
         <p class="mt-2 text-sm font-medium">
-          Link label không khớp đơn vị gửi nào — chọn đơn vị để lưu vào đơn, rồi mới in label.
+          Đơn cũ có link label nhưng chưa có đơn vị gửi — chọn hãng của label để lưu vào đơn, rồi mới in label.
         </p>
         <div v-if="canPick" class="mx-auto mt-3 flex max-w-md flex-col items-stretch gap-2 text-left text-foreground sm:flex-row">
           <UiSelect

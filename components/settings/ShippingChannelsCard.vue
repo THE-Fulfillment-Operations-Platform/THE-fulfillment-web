@@ -2,10 +2,10 @@
 // Danh mục "Đơn vị gửi" (THE, GKE…): đơn đi với hãng nào. Màn Quét in label hiện
 // "ĐI <TÊN>" theo màu của đơn vị; màn Đơn hàng / Chờ gửi hàng lọc theo nó.
 //
-// Mỗi đơn tự có đơn vị theo luật: không có label ngoài → đơn vị "Mặc định cho đơn
-// không có label" (THE); có label ngoài → đơn vị có tên miền khớp link label (link
-// file.gkelogistics.com/... → GKE); không khớp → "Chưa rõ" (phải chọn khi quét in).
-// Cột "Dịch vụ gửi" trong file import, hoặc chọn tay, thì đè luật đó.
+// Đơn vị của đơn CHỈ đến từ cột "Dịch vụ gửi" (import) hoặc chọn tay; để trống =
+// đơn vị mặc định (THE). Link label không bao giờ tự đổi đơn vị. Tên miền của một
+// đơn vị chỉ để bắt lỗi: link label thuộc tên miền của GKE mà đơn ghi hãng khác thì
+// báo lỗi. Đơn có link label không được đi đơn vị mặc định.
 //
 // Xem: Master Data — Xem. Thêm / sửa / xoá: Master Data — Thao tác (API kiểm lại).
 import type { ShippingChannel, ShippingChannelColor } from '~/types'
@@ -116,8 +116,7 @@ async function save() {
     const { data } = editing.value
       ? await shippingChannelsApi.update(editing.value.id, body)
       : await shippingChannelsApi.create(body)
-    const extra = data.backfilled_orders > 0 ? ` — ${data.backfilled_orders} đơn chưa rõ vừa được gán đơn vị theo tên miền` : ''
-    toast.success(`Đã lưu đơn vị gửi ${data.name}${extra}`)
+    toast.success(`Đã lưu đơn vị gửi ${data.name}`)
     formOpen.value = false
     await refreshAll()
   } catch (e) {
@@ -179,13 +178,13 @@ async function remove(c: ShippingChannel) {
 
     <div class="space-y-3 p-5">
       <p class="text-xs text-muted-foreground">
-        Đơn đi với hãng nào. Đơn <b class="text-foreground">không có label ngoài</b> đi đơn vị
-        <b class="text-foreground">mặc định</b>; đơn <b class="text-foreground">có label ngoài</b> đi đơn vị có
-        <b class="text-foreground">tên miền</b> khớp link label (vd. <span class="font-mono">gkelogistics.com</span>
-        khớp link <span class="font-mono">file.gkelogistics.com/…</span>). Không khớp đơn vị nào thì đơn là
-        <span class="rounded bg-red-600 px-1 font-semibold text-white">Chưa rõ</span> và màn Quét in label bắt chọn
-        đơn vị trước khi in. Cột <b class="text-foreground">Dịch vụ gửi</b> trong file import (ghi đúng tên ở đây)
-        thì chọn hẳn, không theo link label nữa.
+        Đơn đi với hãng nào. Cột <b class="text-foreground">Dịch vụ gửi</b> trong file import (hoặc chọn tay) quyết
+        định: <b class="text-foreground">để trống = THE</b> (đơn vị mặc định); đơn đi hãng khác ghi tên hãng, vd
+        <b class="text-foreground">GKE</b> — đúng tên ở đây. Đơn có <b class="text-foreground">link label</b> phải ghi
+        tên hãng (không đi THE); link label không tự đổi đơn vị. <b class="text-foreground">Tên miền</b> chỉ để bắt lỗi
+        link sai hãng (vd. link <span class="font-mono">file.gkelogistics.com/…</span> mà đơn ghi hãng khác). Đơn cũ có
+        link mà chưa có đơn vị là <span class="rounded bg-red-600 px-1 font-semibold text-white">Chưa rõ</span> — màn
+        Quét in label bắt chọn đơn vị trước khi in.
       </p>
 
       <UiStateBlock :loading="loading" :error="loadError" :empty="!loading && !loadError && rows.length === 0" empty-text="Chưa có đơn vị gửi nào." @retry="load">
@@ -199,14 +198,13 @@ async function remove(c: ShippingChannel) {
                 <span
                   v-if="c.is_default_no_label"
                   class="rounded-md bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"
-                  title="Đơn không có label ngoài đi đơn vị này"
-                >Mặc định cho đơn không có label</span>
+                  title="Đơn để trống Dịch vụ gửi đi đơn vị này"
+                >Mặc định (Dịch vụ gửi để trống)</span>
                 <span v-if="!c.is_active" class="rounded-md bg-muted px-1.5 py-0.5 font-medium text-muted-foreground">Ngừng dùng</span>
                 <span class="text-muted-foreground">{{ c.order_count ?? 0 }} đơn</span>
               </div>
               <p class="mt-0.5 break-all text-muted-foreground">
-                <template v-if="c.domains?.length">Tên miền: <span class="font-mono text-foreground">{{ c.domains.join(', ') }}</span></template>
-                <template v-else-if="!c.is_default_no_label">Không có tên miền — chỉ nhận đơn ghi rõ ở cột Dịch vụ gửi / chọn tay</template>
+                <template v-if="c.domains?.length">Tên miền label (để bắt link sai hãng): <span class="font-mono text-foreground">{{ c.domains.join(', ') }}</span></template>
               </p>
             </div>
             <div v-if="canEdit" class="flex shrink-0 items-center gap-1.5">
@@ -215,7 +213,7 @@ async function remove(c: ShippingChannel) {
                 type="button"
                 class="btn-secondary px-2.5 py-1 text-xs"
                 :disabled="busyId === c.id"
-                :title="c.is_active ? 'Ngừng dùng: không tự nhận đơn mới, không hiện trong ô chọn; đơn cũ giữ nguyên' : 'Dùng lại'"
+                :title="c.is_active ? 'Ngừng dùng: không ghi / chọn được nữa, không hiện trong ô chọn; đơn cũ giữ nguyên' : 'Dùng lại'"
                 @click="toggleActive(c)"
               >
                 {{ c.is_active ? 'Ngừng dùng' : 'Dùng lại' }}
@@ -267,7 +265,7 @@ async function remove(c: ShippingChannel) {
           </p>
         </div>
         <div>
-          <label class="label" for="ch-domains">Tên miền link label để tự nhận (mỗi dòng một tên miền, có thể để trống)</label>
+          <label class="label" for="ch-domains">Tên miền link label của hãng — để báo lỗi khi link label không đúng hãng, không tự gán đơn (mỗi dòng một tên miền, có thể để trống)</label>
           <textarea id="ch-domains" v-model="form.domains" rows="3" class="input font-mono text-xs" placeholder="gkelogistics.com" />
           <p class="mt-1 text-xs text-muted-foreground">
             Khớp cả tên miền con: <span class="font-mono">gkelogistics.com</span> nhận
@@ -286,12 +284,12 @@ async function remove(c: ShippingChannel) {
             </label>
             <label class="inline-flex items-center gap-2" :title="editing?.is_default_no_label ? 'Muốn đổi: đánh dấu mặc định ở đơn vị khác' : ''">
               <input v-model="form.is_default_no_label" type="checkbox" class="h-4 w-4 rounded border-border" :disabled="editing?.is_default_no_label" />
-              Mặc định cho đơn không có label
+              Mặc định (khi Dịch vụ gửi để trống)
             </label>
           </div>
         </div>
         <p v-if="form.is_default_no_label && !editing?.is_default_no_label" class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-          Đơn vị mặc định hiện tại sẽ thôi là mặc định. Đơn cũ giữ nguyên đơn vị đang có; chỉ đơn mới không có label đi đơn vị này.
+          Đơn vị mặc định hiện tại sẽ thôi là mặc định. Đơn cũ giữ nguyên đơn vị đang có; chỉ đơn mới để trống Dịch vụ gửi đi đơn vị này.
         </p>
       </form>
       <template #footer>

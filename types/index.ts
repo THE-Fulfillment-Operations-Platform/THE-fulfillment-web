@@ -522,8 +522,10 @@ export interface ImportRow {
   EngraveText?: string
   ShippingPhone?: string
   Note?: string
-  // Tuỳ chọn: tên đơn vị gửi trong danh mục (Cài đặt → Đơn vị gửi). Trống = tự chọn.
+  // Tuỳ chọn (file của xưởng): tên đơn vị gửi trong Cài đặt → Đơn vị gửi; trống = THE.
   'Dịch vụ gửi'?: string
+  // Tuỳ chọn (file của xưởng): link PDF label mua ngoài; đơn có link phải ghi Dịch vụ gửi (vd GKE).
+  'Link label'?: string
 }
 
 // ---- Đơn vị gửi (THE, GKE…) -------------------------------------------------
@@ -535,9 +537,12 @@ export interface ShippingChannel {
   id: number
   name: string
   color: ShippingChannelColor | string
-  /** Tên miền link label để tự nhận (gkelogistics.com khớp cả file.gkelogistics.com). */
+  /**
+   * Tên miền link label của hãng (gkelogistics.com khớp cả file.gkelogistics.com) —
+   * chỉ để báo lỗi khi link label không đúng hãng, KHÔNG tự gán đơn vị cho đơn.
+   */
   domains: string[]
-  /** Đơn vị cho đơn KHÔNG có label ngoài (THE). Luôn đúng một đơn vị. */
+  /** Đơn vị mặc định khi Dịch vụ gửi để trống (THE) — không bao giờ đi kèm link label. Luôn đúng một. */
   is_default_no_label: boolean
   is_active: boolean
   sort_order: number

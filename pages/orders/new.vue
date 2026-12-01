@@ -72,14 +72,21 @@ const order = reactive({
   country: 'US',
   phone: '2025550123',
   note: '',
-  // Tên đơn vị gửi (cột "Dịch vụ gửi") — BẮT BUỘC như file import của xưởng
-  // (01/12/2026): không có lựa chọn trống, phải chọn trước khi tạo.
+  // Tên đơn vị gửi (cột "Dịch vụ gửi"), tuỳ chọn: '' = đơn vị mặc định (THE).
   channel: '',
 })
 
 const shippingChannels = useShippingChannels()
 onMounted(() => shippingChannels.load())
-const channelOptions = computed(() => shippingChannels.active.value.map((c) => ({ value: c.name, label: c.name })))
+// Dòng đầu để trống = mặc định (tên lấy từ danh mục, hiện là THE); các dòng sau là
+// các đơn vị đang dùng, trừ chính đơn vị mặc định (chọn nó cũng như để trống).
+const channelOptions = computed(() => {
+  const def = shippingChannels.active.value.find((c) => c.is_default_no_label)
+  return [
+    { value: '', label: `Mặc định (${def?.name ?? 'THE'})` },
+    ...shippingChannels.active.value.filter((c) => !c.is_default_no_label).map((c) => ({ value: c.name, label: c.name })),
+  ]
+})
 
 interface ItemLine {
   sku: string
@@ -144,10 +151,6 @@ async function submit() {
   created.value = null
   if (!order.sellerId) {
     formError.value = 'Chọn seller trước.'
-    return
-  }
-  if (!order.channel) {
-    formError.value = 'Chọn Dịch vụ gửi (bắt buộc).'
     return
   }
   creating.value = true
@@ -265,13 +268,8 @@ function another() {
             <textarea id="o-note" v-model="order.note" rows="2" class="input" />
           </div>
           <div class="col-span-2">
-            <label class="label">Dịch vụ gửi <span class="text-rose-600 dark:text-rose-400">*</span></label>
-            <UiSelect
-              v-model="order.channel"
-              :options="channelOptions"
-              placeholder="Chọn đơn vị gửi…"
-              aria-label="Dịch vụ gửi (bắt buộc)"
-            />
+            <label class="label">Dịch vụ gửi</label>
+            <UiSelect v-model="order.channel" :options="channelOptions" aria-label="Dịch vụ gửi" />
           </div>
         </div>
       </div>

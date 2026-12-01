@@ -41,7 +41,7 @@ export interface TrackingImportMatch {
   shipping_channel_id?: number
   /** Đơn vị đang được chọn hẳn (khi OVERWRITE / UNCHANGED). */
   current_channel?: string
-  /** ASSIGN = đơn đang tự suy ra, sẽ thành chọn hẳn; OVERWRITE = đã có người chọn đơn vị khác; UNCHANGED = trùng. */
+  /** ASSIGN = đơn đang ở đơn vị mặc định, sẽ thành đơn vị này; OVERWRITE = đã có người chọn đơn vị khác; UNCHANGED = trùng. */
   channel_action?: 'ASSIGN' | 'OVERWRITE' | 'UNCHANGED' | ''
 }
 
@@ -62,6 +62,8 @@ export type TrackingImportIssueCode =
   | 'SHARED_LABEL'
   /** Cột Dịch vụ gửi ghi tên không có (hoặc đang ngừng dùng) trong danh mục Đơn vị gửi. */
   | 'BAD_CHANNEL'
+  /** Link và đơn vị gửi không khớp: gắn link cho đơn đi THE mà không ghi hãng, ghi THE kèm link, hoặc link của hãng khác. */
+  | 'CHANNEL_LINK_MISMATCH'
 
 /** Một dòng file sẽ KHÔNG được ghi, kèm lý do tiếng Việt. */
 export interface TrackingImportIssue {

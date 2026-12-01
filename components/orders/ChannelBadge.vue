@@ -19,8 +19,8 @@ onMounted(() => load())
 
 const d = computed(() => channelDisplay(props.channelId, byId.value))
 const title = computed(() => {
-  if (d.value.unknown) return 'Chưa rõ đơn vị gửi — link label không khớp đơn vị nào; chọn ở chi tiết đơn hoặc Quét in label'
-  const how = props.explicit ? 'đã chọn hẳn' : 'tự nhận theo link label'
+  if (d.value.unknown) return 'Chưa rõ đơn vị gửi (đơn cũ có link label) — chọn ở chi tiết đơn hoặc Quét in label'
+  const how = props.explicit ? 'đã ghi / đã chọn' : 'mặc định, Dịch vụ gửi để trống'
   return `Đơn vị gửi: ${d.value.name} (${how})${d.value.inactive ? ' — đơn vị đang ngừng dùng' : ''}`
 })
 </script>
