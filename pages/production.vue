@@ -56,7 +56,9 @@ const blank = () => ({
 type Filters = ReturnType<typeof blank>
 
 function fromQuery(): Filters {
-  const parsed = batchFiltersFromQuery(route.query)
+  // Ngày xuất kho (?handed_from/_to) chỉ dành cho màn Batch (mở từ Tổng quan): bảng
+  // không có chip hiện nó, nên bỏ — không để một bộ lọc vô hình.
+  const { handed_from: _hf, handed_to: _ht, ...parsed } = batchFiltersFromQuery(route.query)
   // Chỉ nhận mã chặng; link cũ (?status=PENDING / HANDED_OVER…) đổi sang chặng cùng nghĩa.
   return { ...blank(), ...parsed, status: stagesFromQuery(parsed.status) }
 }

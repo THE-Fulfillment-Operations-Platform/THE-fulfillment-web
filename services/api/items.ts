@@ -47,6 +47,11 @@ export interface ItemListParams extends ListParams {
   store_id?: number
   date_from?: string
   date_to?: string
+  // Khoảng ĐƠN XUẤT KHO (orders.handed_over_at), nửa mở [from, to): ngày trơn
+  // yyyy-mm-dd = 00:00 giờ xưởng (VN), to là ngày KẾ TIẾP — utils/exportPeriod
+  // handedOverParams. Ô "Đã xuất kho" ở Tổng quan (anh Kiên 02/12).
+  handed_over_from?: string
+  handed_over_to?: string
   sort?: string // sku | created_at | quantity | stt | internal_code
   order?: 'asc' | 'desc'
 }

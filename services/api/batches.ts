@@ -161,6 +161,10 @@ export interface BatchListParams extends ListParams {
   // Chặng suy ra, loại trừ nhau, phẩy ngăn cách, OR với nhau (utils/batchStages.ts).
   // Giá trị lạ → API trả 400.
   stage?: string
+  // Batch ĐÃ XUẤT KHO HẾT mà sản phẩm còn sống rời xưởng sau cùng trong khoảng này,
+  // nửa mở; ngày trơn = 00:00 giờ VN, to là ngày KẾ TIẾP (utils/exportPeriod).
+  handed_over_from?: string
+  handed_over_to?: string
   // oldest = cũ nhất trước (cột còn việc của Bảng sản xuất); mặc định mới nhất trước.
   sort?: 'newest' | 'oldest'
 }

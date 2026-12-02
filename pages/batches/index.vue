@@ -7,6 +7,7 @@ import type { AutoCreateBatchesResult, BatchStageCounts } from '~/services/api'
 import type { Batch } from '~/types'
 import { PRIORITY } from '~/utils/enums'
 import { BATCH_LIST_LEGACY, batchStageBadge, stageFilterOptions, stagesFromQuery } from '~/utils/batchStages'
+import { handedRangeLabel } from '~/utils/exportPeriod'
 import { useApiResource } from '~/composables/useApiResource'
 import { formatDate, formatDateTime } from '~/utils/format'
 import {
@@ -48,6 +49,10 @@ const filters = reactive({
   overdue: false, // client-side refine
   date_from: '', // server-side: batch tạo từ ngày/phút này, giờ máy (utils/dateRange apiInstantFrom) — anh Kiên 20/11
   date_to: '', // server-side: tới HẾT ngày/phút này — gửi đầu ngày/phút kế tiếp, API lọc < (apiInstantBefore)
+  // server-side: batch XUẤT KHO HẾT trong các ngày VN này (gồm cả ngày cuối). Không có ô
+  // riêng — đặt khi mở từ ô "Đã xuất kho" ở Tổng quan (anh Kiên 02/12), hiện bằng chip.
+  handed_from: '',
+  handed_to: '',
   page: 1,
   page_size: 20,
 })
@@ -77,7 +82,7 @@ function listQuery(): Record<string, string> {
   if (hasUrl) {
     Object.assign(filters, {
       material_id: '', priority: '', batch_id: '', sku: '', code: '', seller_id: [], store_order: '',
-      date_from: '', date_to: '', overdue: false, page: 1, page_size: 20,
+      date_from: '', date_to: '', handed_from: '', handed_to: '', overdue: false, page: 1, page_size: 20,
     }, fields)
     filters.status = stagesFromQuery(status, BATCH_LIST_LEGACY)
     filters.overdue = qs.overdue === '1'
@@ -169,6 +174,14 @@ const overdueOnPage = computed(() => (data.value ?? []).filter(isBatchOverdue).l
 function applyFilters() {
   filters.page = 1
   reload()
+}
+
+// Chip "Ngày xuất kho" (mở từ ô Đã xuất kho ở Tổng quan): hiện khoảng, bấm × là bỏ.
+const handedChip = computed(() => handedRangeLabel(filters.handed_from, filters.handed_to))
+function clearHanded() {
+  filters.handed_from = ''
+  filters.handed_to = ''
+  applyFilters()
 }
 function changePage(p: number) {
   filters.page = p
@@ -288,6 +301,7 @@ async function autoCreateBatches() {
         @apply="applyFilters"
       />
       <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+        <UiFilterChip v-if="handedChip" label="Xuất kho hết ngày" :value="`${handedChip} (giờ VN)`" @clear="clearHanded" />
         <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground">
           <input v-model="filters.overdue" type="checkbox" class="h-4 w-4 rounded border-border" />
           Chỉ hiện batch trễ hạn

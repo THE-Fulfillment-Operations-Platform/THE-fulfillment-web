@@ -9,14 +9,26 @@ import {
   orderStatusBadge,
   orderInternalStatus,
 } from '~/utils/enums'
-import { PRODUCTION_FILES_READY } from '~/utils/batch'
-import { TONE } from '~/utils/statusColors'
+import type { BatchLifecycleStage } from '~/utils/batchStages'
+import { itemStatusParams, itemStatusQuery } from '~/utils/itemStatusFilter'
 import {
-  ITEM_STATUS_FILES_READY,
-  ITEM_STATUS_PACKED,
-  itemStatusParams,
-  itemStatusQuery,
-} from '~/utils/itemStatusFilter'
+  BATCH_IN_WORKSHOP,
+  BATCH_RUNNING,
+  DASHBOARD_STAGES as STAGES,
+  EXPORTED,
+  exportedBatchParams,
+  exportedBatchesQuery,
+  exportedItemParams,
+  exportedOrdersQuery,
+} from '~/utils/dashboardStages'
+import {
+  EXPORT_PERIODS,
+  exportPeriodFromQuery,
+  exportPeriodMeta,
+  exportPeriodRange,
+  handedRangeLabel,
+  type ExportPeriod,
+} from '~/utils/exportPeriod'
 import { canAccessPath } from '~/utils/navigation'
 import { useAuthStore } from '~/stores/auth'
 
@@ -32,32 +44,17 @@ const recentOrders = ref<Order[]>([])
 const rowStatus = (o: Order) => orderStatusBadge(o, orderInternalStatus(o.items))
 const attentionNotes = ref<Note[]>([])
 
-// Batch KPIs come from the server-side totals (page_size:1 + meta.total per
-// status) — the dashboard never has to download the batch objects themselves.
-const BATCH_STATUSES = ['PENDING', 'PRINTED', 'CUT', 'QC_PASSED'] as const
-const batchByStatus = ref<Record<string, number>>({ PENDING: 0, PRINTED: 0, CUT: 0, QC_PASSED: 0 })
-const runningBatches = computed(
-  () => batchByStatus.value.PENDING + batchByStatus.value.PRINTED + batchByStatus.value.CUT,
-)
-
 // Sản phẩm còn trong xưởng theo từng chặng (anh Kiên 01/12, thay ô "Item chờ xử lý"
 // chỉ đếm PENDING). Mỗi ô là MỘT giá trị của ô Trạng thái ở màn Đơn hàng / Sản phẩm,
 // đếm bằng đúng tham số màn đó gửi (itemStatusParams) và mở màn đó lọc đúng giá trị
 // ấy — số trên ô luôn bằng số dòng danh sách. Đếm SẢN PHẨM (dòng), không đếm đơn;
 // dòng đã huỷ /api/items tự bỏ. Màu = màu chip trạng thái cùng tên (utils/statusColors).
-type Stage = { value: string; label: string; hint: string; tone: string; hideWhenEmpty?: boolean }
-const STAGES: Stage[] = [
-  // = chip "Chờ xử lý" trên bảng (PENDING chưa đủ file in + cắt).
-  { value: 'PENDING', label: 'Chưa có file', hint: 'Chờ file in + cắt', tone: TONE.pending },
-  { value: ITEM_STATUS_FILES_READY, label: PRODUCTION_FILES_READY.label, hint: 'Chờ in', tone: TONE.files },
-  { value: 'PRINTED', label: 'Đã in', hint: 'Chờ cắt', tone: TONE.printed },
-  { value: 'CUT', label: 'Đã cắt', hint: 'Chờ QC', tone: TONE.cut },
-  // "Đã QC" như chip: chỉ đơn còn trong xưởng (chưa đóng gói / bàn giao), đã duyệt, chưa huỷ.
-  { value: 'QC_PASSED', label: 'Đã QC', hint: 'Chờ đóng gói / xuất', tone: TONE.qc },
-  // Xưởng chưa dùng bước đóng gói (prod 01/12: chưa đơn nào từng sang PACKED, 0 kiện)
-  // nên ô này chỉ hiện khi có hàng; ô Tổng vẫn luôn cộng nó.
-  { value: ITEM_STATUS_PACKED, label: 'Đã đóng gói', hint: 'Chờ bàn giao', tone: TONE.packed, hideWhenEmpty: true },
-]
+//
+// Khung "Batch theo trạng thái" (anh Kiên 02/12: "chi tiết thêm … như cái trên có cả đã
+// có file sx") dùng CHUNG bảng chặng này (utils/dashboardStages) — cùng chữ, cùng màu —
+// mỗi chặng ứng với một chặng batch (utils/batchStages ↔ repositories/batch_stage.go
+// bên API), đếm bằng /api/batches/stage-counts và mở màn Batch lọc đúng chặng đó, nên
+// số khớp ô Trạng thái của màn Batch / Bảng sản xuất.
 const STAGE_VALUES = STAGES.map((s) => s.value)
 // null = không tải được (lỗi / vai trò không có quyền) — ô hiện "—", không hiện 0 giả.
 const stageCounts = ref<Record<string, number | null>>({})
@@ -67,11 +64,88 @@ const inWorkshop = ref<number | null>(null)
 const visibleStages = computed(() =>
   STAGES.filter((s) => !s.hideWhenEmpty || (stageCounts.value[s.value] ?? 0) > 0),
 )
+// Batch: số mỗi chặng từ /api/batches/stage-counts (một câu GROUP BY). null = không tải được.
+const batchStageCounts = ref<Record<string, number> | null>(null)
+const batchCount = (s: BatchLifecycleStage): number | null =>
+  batchStageCounts.value ? (batchStageCounts.value[s] ?? 0) : null
+const sumBatches = (list: BatchLifecycleStage[]): number | null =>
+  batchStageCounts.value ? list.reduce((n, s) => n + (batchStageCounts.value?.[s] ?? 0), 0) : null
+// Cùng luật "ẩn khi 0" với ô sản phẩm (chỉ Đã đóng gói), xét theo số BATCH.
+const visibleBatchStages = computed(() =>
+  STAGES.filter((s) => !s.hideWhenEmpty || (batchCount(s.batchStage) ?? 0) > 0),
+)
+const batchesInWorkshop = computed(() => sumBatches(BATCH_IN_WORKSHOP))
+// "Batch đang chạy" theo chặng (trước 02/12 cộng trạng thái lưu PENDING + PRINTED + CUT,
+// lẫn cả batch đã đóng — prod 02/12: 98 so với 66 thật).
+const runningBatches = computed(() => sumBatches(BATCH_RUNNING))
+
+// ---- Đã xuất kho (anh Kiên 02/12: "QC xong chưa hẳn đã là xong mà phải là xk sang THE")
+// Hàng đã xuất kho thì RỜI xưởng: không phải một chặng "đang nằm" như các ô trên, và
+// đếm dồn mọi thứ từng xuất thì tăng mãi. Ô này đếm theo KỲ (hôm nay / 7 / 30 ngày,
+// ngày giờ VN — utils/exportPeriod) và KHÔNG cộng vào Tổng còn trong xưởng.
+//   - Sản phẩm: dòng (không huỷ) của đơn đã bàn giao THE trong kỳ (orders.handed_over_at).
+//   - Batch: batch đã xuất kho HẾT (chặng Đã bàn giao / Đã gửi đi / Đã giao) mà phần còn
+//     sống rời xưởng sau cùng trong kỳ. Batch mới xuất một phần vẫn ở "Đã QC".
+// Kỳ nằm trên URL (?xk=7d) để bấm ô rồi Back vẫn đúng kỳ đang xem.
+const route = useRoute()
+const router = useRouter()
+const period = ref<ExportPeriod>(exportPeriodFromQuery(route.query.xk))
+const periodMeta = computed(() => exportPeriodMeta(period.value))
+// Khoảng ngày VN của lần đếm gần nhất (tính lại mỗi lần tải: để qua nửa đêm rồi bấm
+// Làm mới là sang ngày mới).
+const exportRange = ref(exportPeriodRange(period.value))
+const exportedItems = ref<number | null>(null)
+const exportedBatches = ref<number | null>(null)
+const exportedLoading = ref(false)
+let exportSeq = 0
+
+const totalOf = (res: any): number | null => (res ? (res.meta?.total ?? res.data?.length ?? 0) : null)
+
+async function loadExported() {
+  const mine = ++exportSeq
+  const r = exportPeriodRange(period.value)
+  exportRange.value = r
+  exportedLoading.value = true
+  const [items, batches] = await Promise.allSettled([
+    itemsApi.list({ ...exportedItemParams(r), page_size: 1 }),
+    batchesApi.list({ ...exportedBatchParams(r), page_size: 1 }),
+  ])
+  if (mine !== exportSeq) return // bấm kỳ khác trong lúc chờ: lần mới nhất thắng
+  exportedItems.value = items.status === 'fulfilled' ? totalOf(items.value) : null
+  exportedBatches.value = batches.status === 'fulfilled' ? totalOf(batches.value) : null
+  exportedLoading.value = false
+}
+
+function setPeriod(p: ExportPeriod) {
+  if (p === period.value) return
+  period.value = p
+  const { xk: _xk, ...rest } = route.query
+  void router.replace({ query: p === 'today' ? rest : { ...rest, xk: p } })
+  void loadExported()
+}
+
+const exportedRangeText = computed(() => handedRangeLabel(exportRange.value.from, exportRange.value.to, true))
+// Dòng nhỏ dưới số: "Hôm nay" / "7 ngày qua".
+const periodHint = computed(() => periodMeta.value.hint.charAt(0).toUpperCase() + periodMeta.value.hint.slice(1))
+// Trong câu giải thích: "hôm nay (02/12)" / "trong 7 ngày qua (26/11 – 02/12)".
+const periodPhrase = computed(() =>
+  period.value === 'today'
+    ? `hôm nay (${exportedRangeText.value})`
+    : `trong ${periodMeta.value.hint} (${exportedRangeText.value})`,
+)
+const exportedTitle = (what: string) =>
+  `${what} ${handedRangeLabel(exportRange.value.from, exportRange.value.to)} (giờ VN) — đã rời xưởng, không cộng vào Tổng`
+
 const auth = useAuthStore()
 const canOpenOrders = computed(() => canAccessPath(auth.user, '/orders'))
+const canOpenBatches = computed(() => canAccessPath(auth.user, '/batches'))
 const NuxtLink = resolveComponent('NuxtLink')
 const ordersLink = (values: string[]) => ({ path: '/orders', query: { status: itemStatusQuery(values) } })
-const countText = (n: number | null | undefined) => (n == null ? '—' : String(n))
+const exportedOrdersLink = computed(() => ({ path: '/orders', query: exportedOrdersQuery(exportRange.value) }))
+const batchesLink = (stages: BatchLifecycleStage[]) => ({ path: '/batches', query: { status: stages.join(',') } })
+const exportedBatchesLink = computed(() => ({ path: '/batches', query: exportedBatchesQuery(exportRange.value) }))
+const countText = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'))
+const batchRowLink = 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
 async function load() {
   loading.value = true
@@ -81,13 +155,14 @@ async function load() {
     // whole dashboard — that widget just shows 0 instead. Every call here asks
     // for meta.total with page_size:1 (or a small page for the two lists) so the
     // dashboard stays a fixed, tiny payload no matter how much data exists.
+    const exported = loadExported()
     const r = await Promise.allSettled([
       ordersApi.list({ page_size: 1 }),
       notesApi.list({ required_attention: true, page_size: 1 }),
       handoffsApi.list({ page_size: 1 }),
       ordersApi.list({ page_size: 8 }),
       notesApi.list({ required_attention: true, page_size: 6 }),
-      ...BATCH_STATUSES.map((status) => batchesApi.list({ status, page_size: 1 })),
+      batchesApi.stageCounts(),
       ...STAGES.map((s) => itemsApi.list({ ...itemStatusParams([s.value]), page_size: 1 })),
       itemsApi.list({ ...itemStatusParams(STAGE_VALUES), page_size: 1 }),
     ])
@@ -99,20 +174,11 @@ async function load() {
     handoffCount.value = handoffs?.meta?.total ?? handoffs?.data?.length ?? 0
     recentOrders.value = recent?.data ?? []
     attentionNotes.value = attnList?.data ?? []
-    const BATCH_AT = 5
-    const counts: Record<string, number> = { PENDING: 0, PRINTED: 0, CUT: 0, QC_PASSED: 0 }
-    BATCH_STATUSES.forEach((status, i) => {
-      const res = val<any>(BATCH_AT + i)
-      counts[status] = res?.meta?.total ?? 0
-    })
-    batchByStatus.value = counts
-    const STAGE_AT = BATCH_AT + BATCH_STATUSES.length
-    const totalAt = (i: number): number | null => {
-      const res = val<any>(i)
-      return res ? (res.meta?.total ?? res.data?.length ?? 0) : null
-    }
-    stageCounts.value = Object.fromEntries(STAGES.map((s, i) => [s.value, totalAt(STAGE_AT + i)]))
-    inWorkshop.value = totalAt(STAGE_AT + STAGES.length)
+    batchStageCounts.value = val<any>(5)?.data?.stages ?? null
+    const STAGE_AT = 6
+    stageCounts.value = Object.fromEntries(STAGES.map((s, i) => [s.value, totalOf(val<any>(STAGE_AT + i))]))
+    inWorkshop.value = totalOf(val<any>(STAGE_AT + STAGES.length))
+    await exported
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -137,18 +203,39 @@ onMounted(load)
       <!-- KPI row -->
       <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard label="Tổng đơn hàng" :value="totalOrders" icon="orders" />
-        <KpiCard label="Batch đang chạy" :value="runningBatches" icon="board" />
+        <KpiCard label="Batch đang chạy" :value="countText(runningBatches)" icon="board" />
         <KpiCard label="Cần chú ý" :value="attentionCount" icon="alert" tone="danger" />
         <KpiCard label="Đã bàn giao THE" :value="handoffCount" icon="shipping" tone="success" />
       </div>
 
-      <!-- Sản phẩm còn trong xưởng theo chặng: mỗi ô mở màn Đơn hàng / Sản phẩm lọc đúng chặng đó. -->
+      <!-- Sản phẩm còn trong xưởng theo chặng: mỗi ô mở màn Đơn hàng / Sản phẩm lọc đúng chặng đó.
+           Ô Đã xuất kho đứng SAU ô Tổng, viền gạch: số theo kỳ, không phải hàng đang nằm trong xưởng. -->
       <div class="card mt-6 p-5">
-        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h3 class="text-sm font-semibold text-foreground">Sản phẩm trong xưởng theo chặng</h3>
-          <p v-if="canOpenOrders" class="text-xs text-muted-foreground">Bấm một ô để xem danh sách sản phẩm</p>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div class="min-w-0">
+            <h3 class="text-sm font-semibold text-foreground">Sản phẩm trong xưởng theo chặng</h3>
+            <p v-if="canOpenOrders" class="text-xs text-muted-foreground">Bấm một ô để xem danh sách sản phẩm</p>
+          </div>
+          <!-- Kỳ của ô Đã xuất kho (cả ô này lẫn dòng Đã xuất kho của khung Batch). Nhóm nút
+               bật/tắt (aria-pressed) như tab của màn Hành trình. -->
+          <div class="flex items-center gap-2">
+            <span id="xk-period-label" class="text-xs font-medium text-muted-foreground">Xuất kho</span>
+            <div role="group" aria-labelledby="xk-period-label" class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+              <button
+                v-for="p in EXPORT_PERIODS"
+                :key="p.value"
+                type="button"
+                :aria-pressed="period === p.value"
+                class="whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+                :class="period === p.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                @click="setPeriod(p.value)"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
         </div>
-        <!-- flex-wrap: 6–7 ô một hàng trên màn rộng, tự xuống dòng 2–3 ô một hàng trên điện thoại. -->
+        <!-- flex-wrap: 7–8 ô một hàng trên màn rộng, tự xuống dòng 2–3 ô một hàng trên điện thoại. -->
         <div class="flex flex-wrap gap-3">
           <component
             :is="canOpenOrders ? NuxtLink : 'div'"
@@ -180,23 +267,85 @@ onMounted(load)
             >{{ countText(inWorkshop) }}</span>
             <span class="truncate text-[11px] text-muted-foreground">Chưa xuất kho</span>
           </component>
+          <component
+            :is="canOpenOrders ? NuxtLink : 'div'"
+            :to="canOpenOrders ? exportedOrdersLink : undefined"
+            :title="exportedTitle('Sản phẩm đã bàn giao THE')"
+            class="flex min-w-0 flex-1 basis-[8.5rem] flex-col gap-1.5 rounded-lg border border-dashed border-border p-3"
+            :class="canOpenOrders && 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'"
+          >
+            <span class="inline-flex w-fit max-w-full items-center truncate rounded-md px-2 py-0.5 text-xs font-medium" :class="EXPORTED.tone">
+              {{ EXPORTED.label }}
+            </span>
+            <span
+              class="text-2xl font-semibold leading-tight tabular-nums text-foreground transition-opacity"
+              :class="exportedLoading && 'opacity-40'"
+            >{{ countText(exportedItems) }}</span>
+            <span class="truncate text-[11px] text-muted-foreground">{{ periodHint }}</span>
+          </component>
         </div>
+        <!-- Giải thích ô Tổng / Đã xuất kho (anh Kiên 02/12): Tổng chỉ là hàng còn trong xưởng. -->
+        <p class="mt-3 text-xs leading-relaxed text-muted-foreground">
+          Các ô chặng và <span class="font-medium text-foreground">Tổng</span> là hàng đang nằm trong xưởng lúc này
+          (Tổng = cộng các ô chặng). <span class="font-medium text-foreground">{{ EXPORTED.label }}</span> là sản phẩm
+          đã bàn giao THE {{ periodPhrase }} — đã rời xưởng nên không cộng vào Tổng.
+        </p>
       </div>
 
       <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <!-- Batch status breakdown -->
+        <!-- Batch theo chặng: cùng bảng chặng (chữ + màu) với ô sản phẩm ở trên; mỗi dòng mở
+             màn Batch lọc đúng chặng đó (số = số trong ô Trạng thái của màn Batch). -->
         <div class="card p-5">
-          <h3 class="mb-4 text-sm font-semibold text-foreground">Batch theo trạng thái</h3>
-          <div class="space-y-3">
-            <div
-              v-for="(key, idx) in (['PENDING','PRINTED','CUT','QC_PASSED'] as const)"
-              :key="key"
-              class="flex items-center justify-between"
-            >
-              <UiStatusBadge kind="internal" :value="key" />
-              <span class="text-sm font-semibold text-foreground">{{ batchByStatus[key] }}</span>
-            </div>
+          <div class="mb-3 flex items-baseline justify-between gap-2">
+            <h3 class="text-sm font-semibold text-foreground">Batch theo trạng thái</h3>
+            <NuxtLink v-if="canOpenBatches" to="/batches" class="text-xs font-medium text-primary hover:underline">Xem tất cả</NuxtLink>
           </div>
+          <div class="-mx-2 space-y-0.5">
+            <component
+              :is="canOpenBatches ? NuxtLink : 'div'"
+              v-for="s in visibleBatchStages"
+              :key="s.batchStage"
+              :to="canOpenBatches ? batchesLink([s.batchStage]) : undefined"
+              class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
+              :class="canOpenBatches && batchRowLink"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium" :class="s.tone">{{ s.label }}</span>
+                <span class="truncate text-[11px] text-muted-foreground">{{ s.hint }}</span>
+              </span>
+              <span class="text-sm font-semibold tabular-nums text-foreground">{{ countText(batchCount(s.batchStage)) }}</span>
+            </component>
+            <div class="mx-2 !my-1.5 border-t border-border" role="presentation" />
+            <component
+              :is="canOpenBatches ? NuxtLink : 'div'"
+              :to="canOpenBatches ? batchesLink(BATCH_IN_WORKSHOP) : undefined"
+              class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
+              :class="canOpenBatches && batchRowLink"
+            >
+              <span class="min-w-0 truncate text-xs font-semibold text-foreground">Tổng còn trong xưởng</span>
+              <span class="text-sm font-semibold tabular-nums text-foreground">{{ countText(batchesInWorkshop) }}</span>
+            </component>
+            <component
+              :is="canOpenBatches ? NuxtLink : 'div'"
+              :to="canOpenBatches ? exportedBatchesLink : undefined"
+              :title="exportedTitle('Batch có sản phẩm cuối cùng bàn giao THE')"
+              class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
+              :class="canOpenBatches && batchRowLink"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium" :class="EXPORTED.tone">{{ EXPORTED.label }}</span>
+                <span class="truncate text-[11px] text-muted-foreground">{{ periodHint }}</span>
+              </span>
+              <span
+                class="text-sm font-semibold tabular-nums text-foreground transition-opacity"
+                :class="exportedLoading && 'opacity-40'"
+              >{{ countText(exportedBatches) }}</span>
+            </component>
+          </div>
+          <p class="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+            Batch {{ EXPORTED.label.toLowerCase() }} = mọi sản phẩm còn sống trong batch đã bàn giao THE, tính vào ngày sản
+            phẩm cuối cùng rời xưởng. Mới xuất một phần thì vẫn ở chặng Đã QC.
+          </p>
         </div>
 
         <!-- Recent orders -->

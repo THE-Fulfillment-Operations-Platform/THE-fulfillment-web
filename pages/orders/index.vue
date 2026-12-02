@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiInstantFrom, apiInstantBefore } from '~/utils/dateRange'
+import { handedOverParams, handedRangeFromQuery, handedRangeLabel } from '~/utils/exportPeriod'
 import { usePersistedFilters } from '~/composables/usePersistedFilters'
 import { itemsApi, materialsApi, ordersApi, sellersApi } from '~/services/api'
 import type { Material, OrderItem, Seller } from '~/types'
@@ -75,6 +76,11 @@ const filters = reactive({
   batch: '',
   date_from: '',
   date_to: '',
+  // Ngày XUẤT KHO (đơn bàn giao THE), ngày VN `yyyy-mm-dd`, gồm cả ngày cuối. Không có
+  // ô riêng: chỉ đặt khi mở từ ô "Đã xuất kho" ở Tổng quan (anh Kiên 02/12), hiện bằng
+  // chip có nút bỏ lọc (utils/exportPeriod).
+  handed_from: '',
+  handed_to: '',
   page: 1,
   page_size: 20,
 })
@@ -95,25 +101,40 @@ function clearFilterFields() {
   filters.batch = ''
   filters.date_from = ''
   filters.date_to = ''
+  filters.handed_from = ''
+  filters.handed_to = ''
 }
 
 // Mở từ một ô chặng ở Tổng quan (/orders?status=FILES_READY…, anh Kiên 01/12): URL
 // thắng bản lọc đã nhớ — mọi ô khác về "Tất cả", chỉ lọc đúng trạng thái đó, trang 1,
 // để danh sách ra đúng con số trên ô. Xong thì gỡ ?status khỏi URL: từ đó bộ lọc
 // sống như thường (nhớ trong phiên, F5 không áp lại URL đè lên lựa chọn mới).
+// Ô "Đã xuất kho" (anh Kiên 02/12) gửi thêm ?handed_from=&handed_to= (ngày VN).
 const route = useRoute()
 const router = useRouter()
+const URL_KEYS = ['status', 'handed_from', 'handed_to']
 const statusFromUrl = itemStatusFromQuery(route.query.status)
-if (statusFromUrl) {
+const handedFromUrl = handedRangeFromQuery(route.query)
+if (statusFromUrl || handedFromUrl) {
   clearFilterFields()
-  filters.status = statusFromUrl
+  if (statusFromUrl) filters.status = statusFromUrl
+  if (handedFromUrl) {
+    filters.handed_from = handedFromUrl.from
+    filters.handed_to = handedFromUrl.to
+  }
   filters.page = 1
 }
 onMounted(() => {
-  if (route.query.status === undefined) return
-  const { status: _status, ...rest } = route.query
+  if (!URL_KEYS.some((k) => route.query[k] !== undefined)) return
+  const rest = Object.fromEntries(Object.entries(route.query).filter(([k]) => !URL_KEYS.includes(k)))
   void router.replace({ query: rest })
 })
+const handedChip = computed(() => handedRangeLabel(filters.handed_from, filters.handed_to))
+function clearHanded() {
+  filters.handed_from = ''
+  filters.handed_to = ''
+  applyFilters()
+}
 
 
 // Server-side sort. Empty `by` = backend default (newest first). Sorting SKU/date/
@@ -142,6 +163,7 @@ function filterParams() {
     ...itemBatchFilterParams(filters.batch),
     date_from: apiInstantFrom(filters.date_from),
     date_to: apiInstantBefore(filters.date_to),
+    ...handedOverParams(filters.handed_from, filters.handed_to),
   }
 }
 
@@ -579,6 +601,9 @@ async function exportItems() {
           </button>
           <button class="btn-secondary" @click="resetFilters">Xóa</button>
         </div>
+      </div>
+      <div v-if="handedChip" class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <UiFilterChip label="Ngày xuất kho" :value="`${handedChip} (giờ VN)`" @clear="clearHanded" />
       </div>
     </div>
 
