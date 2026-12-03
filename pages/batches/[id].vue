@@ -700,15 +700,15 @@ async function printLabels() {
                 <div class="qrow">
                   ${of > 1
                     ? ''
-                    : `<span class="qty${qty > 1 ? ' multi' : ''}"><span class="qk">SL</span>${esc(qty || '—')}</span>`}
+                    : `<span class="qty${qty > 1 ? ' multi' : ''}"><span class="qk">Qty</span>${esc(qty || '—')}</span>`}
                   <span class="sub">${esc(code)} · ${esc(labelDate)}</span>
                 </div>
               </div>
             </div>
             <div class="info">
               ${r.seller_name ? `<div class="row"><span class="key">Seller</span><span class="val">${esc(r.seller_name)}</span></div>` : ''}
-              <div class="row"><span class="key">Mã đơn shop</span><span class="val">${esc(r.store_order_id || '—')}</span></div>
-              <div class="row"><span class="key">Nhận</span><span class="val">${esc(r.shipping_name || '—')}</span></div>
+              <div class="row"><span class="key">Order ID</span><span class="val">${esc(r.store_order_id || '—')}</span></div>
+              <div class="row"><span class="key">Name</span><span class="val">${esc(r.shipping_name || '—')}</span></div>
               ${r.qc_description ? `<div class="desc">${esc(r.qc_description)}</div>` : ''}
             </div>
           </div>`
