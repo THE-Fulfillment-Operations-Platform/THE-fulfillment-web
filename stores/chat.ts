@@ -169,7 +169,9 @@ export const useChatStore = defineStore('chat', {
       s.config?.reactions?.length ? s.config.reactions : ['👍', '❤️', '😂', '😮', '😢', '🙏'],
     editMinutes: (s): number => s.config?.edit_minutes || 15,
     filesEnabled: (s): boolean => !!s.config?.files,
-    fileMaxBytes: (s): number => s.config?.file_max_bytes || 20 * 1024 * 1024,
+    fileMaxBytes: (s): number => s.config?.file_max_bytes || 100 * 1024 * 1024,
+    /** File đã gửi tự xoá sau ngần này ngày (anh Kiên 03/12: 4 ngày); 0 = giữ mãi. */
+    fileRetentionDays: (s): number => s.config?.file_retention_days || 0,
     notifySupported: (): boolean => typeof window !== 'undefined' && 'Notification' in window,
     /** Tên những người đang soạn trong cuộc (trừ mình). */
     typingNames(s) {

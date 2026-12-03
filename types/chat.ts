@@ -26,6 +26,8 @@ export interface ChatAttachment {
   url: string
   thumb_url?: string
   download_url: string
+  /** File đã tự xoá khỏi máy chủ vì quá hạn giữ (CHAT_FILE_RETENTION_DAYS): không còn URL, chỉ còn tên + cỡ. */
+  expired?: boolean
 }
 
 export interface ChatReaction {
@@ -102,6 +104,8 @@ export interface ChatConfig {
   enabled: boolean
   files: boolean
   file_max_bytes: number
+  /** File đã gửi tự xoá sau ngần này ngày; 0 = giữ mãi (API cũ không gửi). */
+  file_retention_days?: number
   reactions: string[]
   edit_minutes: number
 }

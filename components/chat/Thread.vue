@@ -4,7 +4,7 @@ import { useToastStore } from '~/stores/toast'
 import { errorMessage } from '~/utils/api-error'
 import { ROLE_LABEL } from '~/utils/enums'
 import type { ChatAttachment, ChatMember, ChatMessage } from '~/types/chat'
-import { convTitle, presenceLabel, sameDay, separatorLabel } from '~/utils/chat'
+import { convTitle, fileSize, presenceLabel, sameDay, separatorLabel } from '~/utils/chat'
 
 // Khung nhắn của một cuộc: luồng tin + ô soạn. Dùng ở trang đầy đủ (có đầu khung)
 // và trong ô chat nhỏ (ô chat tự vẽ đầu khung của nó: header=false). Kéo thả
@@ -405,7 +405,7 @@ defineExpose({ openInfo: () => (infoOpen.value = true) })
       class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-primary/10 text-sm font-semibold text-primary"
       data-chat-dropzone
     >
-      Thả ảnh / file vào đây để gửi (tối đa 20 MB mỗi file)
+      Thả ảnh / file vào đây để gửi (tối đa {{ fileSize(chat.fileMaxBytes) }} mỗi file{{ chat.fileRetentionDays > 0 ? `, tự xoá sau ${chat.fileRetentionDays} ngày` : '' }})
     </div>
 
     <ChatLightbox v-if="media" :items="media.items" :index="media.index" @close="media = null" />

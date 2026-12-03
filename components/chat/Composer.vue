@@ -21,6 +21,13 @@ const MAX_FILES = 10
 
 const canSend = computed(() => !!text.value.trim() || (!props.editing && files.value.length > 0))
 
+/** Dòng nhắc cạnh file chờ gửi + chú thích nút kẹp giấy: cỡ tối đa và hạn giữ file. */
+const fileRule = computed(() => {
+  const parts = [`Tối đa ${fileSize(chat.fileMaxBytes)} mỗi file`]
+  if (chat.fileRetentionDays > 0) parts.push(`File tự xoá sau ${chat.fileRetentionDays} ngày`)
+  return parts.join(' · ')
+})
+
 /** Ô soạn tự giãn theo chữ, tối đa 5 dòng; dài hơn thì cuộn bên trong ô. */
 const MAX_LINES = 5
 function autosize() {
@@ -212,13 +219,14 @@ onBeforeUnmount(clearFiles)
         </button>
       </div>
     </div>
+    <p v-if="files.length" class="px-3 pt-1.5 text-xs text-muted-foreground sm:px-4" data-chat-file-rule>{{ fileRule }}</p>
 
     <div class="flex items-end gap-1 px-2 pt-2 sm:px-3">
       <button
         v-if="!editing && chat.filesEnabled"
         type="button"
         class="chat-icon-btn h-10 w-10 text-primary"
-        title="Gửi ảnh / file (tối đa 20 MB mỗi file) — hoặc dán ảnh, kéo thả vào khung"
+        :title="`Gửi ảnh / file (${fileRule}) — hoặc dán ảnh, kéo thả vào khung`"
         aria-label="Gửi ảnh hoặc file"
         data-chat-attach
         @click="picker?.click()"

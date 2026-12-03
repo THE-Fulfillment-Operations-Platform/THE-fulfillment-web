@@ -74,7 +74,9 @@ services:
       # File gửi trong chat nội bộ (ảnh, PDF, tài liệu) khi KHÔNG dùng Supabase
       # Storage (CHAT_FILES_DIR mặc định ./data/chat = /app/data/chat). Volume
       # RIÊNG, khác cache ở trên: đây là dữ liệu thật, mất là mất file đã gửi.
-      # Mỗi file ≤ 20 MB; backend ngừng nhận file khi ổ còn < 1 GB trống.
+      # Mỗi file ≤ 100 MB (CHAT_FILE_MAX_MB); file đã gửi tự xoá sau 4 ngày
+      # (CHAT_FILE_RETENTION_DAYS, 0 = giữ mãi); backend ngừng nhận file khi ổ
+      # còn < 1 GB trống.
       # Sao lưu (chạy trên VPS, ra file nén ở thư mục hiện tại):
       #   docker run --rm -v the-fulfillment-web_chat_files:/v:ro -v "$PWD":/b alpine \
       #     tar czf /b/chat-files-$(date +%F).tgz -C /v .

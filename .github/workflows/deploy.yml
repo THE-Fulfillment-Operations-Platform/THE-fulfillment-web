@@ -63,6 +63,21 @@ jobs:
             $RO backend
             $RO frontend
             $DC up -d caddy
+
+            # Caddyfile.server đổi thì Caddy phải nạp lại. rsync thay file bằng
+            # inode mới nên container (bind mount đúng 1 file) vẫn thấy bản cũ,
+            # và "up -d" không tạo lại container khi compose không đổi. So mã băm
+            # bản trên đĩa với bản trong container; khác thì kiểm cú pháp rồi
+            # restart caddy (gián đoạn ~1–2 giây). Cú pháp hỏng thì dừng ở đây,
+            # Caddy cũ vẫn chạy.
+            NEW_CF=$(sha256sum Caddyfile.server | cut -d" " -f1)
+            OLD_CF=$($DC exec -T caddy sha256sum /etc/caddy/Caddyfile.server 2>/dev/null | cut -d" " -f1 || true)
+            if [ "$NEW_CF" != "$OLD_CF" ]; then
+              echo "Caddyfile.server đã đổi — kiểm cú pháp rồi khởi động lại caddy"
+              docker run --rm -v "$PWD/Caddyfile.server:/etc/caddy/Caddyfile.server:ro" caddy:2-alpine \
+                caddy validate --config /etc/caddy/Caddyfile.server --adapter caddyfile
+              $DC restart caddy
+            fi
           '
 
       - name: Kiểm tra /health sau deploy

@@ -18,13 +18,26 @@ app.domain.com {
 api.domain.com {
 	encode zstd gzip
 
-	# Cho phép upload file import (Excel/CSV) lớn hơn mặc định.
-	request_body {
-		max_size 25MB
-	}
-
 	# Caddy v2 mặc định đã chuyển tiếp X-Forwarded-For / X-Forwarded-Proto và giữ
 	# nguyên Host cho upstream → backend lấy đúng IP client (rate-limit) khi kết
 	# hợp TRUSTED_PROXIES. Không cần header_up thủ công (tránh cảnh báo "thừa").
-	reverse_proxy backend:8080
+	#
+	# request_body đặt TRONG từng handle (không ở cấp site): hai trần lồng nhau
+	# thì trần nhỏ thắng.
+
+	# Gửi file trong chat: tới 100 MB/file (CHAT_FILE_MAX_MB của API) + khung multipart.
+	handle /api/chat/conversations/*/files {
+		request_body {
+			max_size 110MB
+		}
+		reverse_proxy backend:8080
+	}
+
+	# Mọi request khác. Cho phép upload file import (Excel/CSV) lớn hơn mặc định.
+	handle {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy backend:8080
+	}
 }

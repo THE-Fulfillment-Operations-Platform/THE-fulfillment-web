@@ -45,8 +45,14 @@ const isGroup = computed(() => props.conv.kind === 'group')
 const recalled = computed(() => !!props.m.recalled_at)
 const segments = computed(() => messageSegments(props.m.body || '', props.m.refs))
 const emojiOnly = computed(() => isEmojiOnly(props.m.body || ''))
-const images = computed(() => (props.m.attachments || []).filter((a) => a.is_image))
-const files = computed(() => (props.m.attachments || []).filter((a) => !a.is_image))
+const images = computed(() => (props.m.attachments || []).filter((a) => a.is_image && !a.expired))
+const files = computed(() => (props.m.attachments || []).filter((a) => !a.is_image && !a.expired))
+/** File / ảnh đã tự xoá khỏi máy chủ vì quá hạn giữ: chỉ còn tên + cỡ, không link. */
+const expiredFiles = computed(() => (props.m.attachments || []).filter((a) => a.expired))
+function expiredLabel(a: ChatAttachment): string {
+  const what = a.is_image ? 'Ảnh' : 'File'
+  return chat.fileRetentionDays > 0 ? `${what} đã tự xoá sau ${chat.fileRetentionDays} ngày` : `${what} đã tự xoá`
+}
 const localImages = computed(() => (props.m.id < 0 ? (props.m.localPreviews || []).filter((p) => p.url) : []))
 const localFiles = computed(() => (props.m.id < 0 ? (props.m.localPreviews || []).filter((p) => !p.url) : []))
 const imageCount = computed(() => images.value.length + localImages.value.length)
@@ -260,6 +266,24 @@ const seenText = computed(() => {
             <div v-for="p in localImages" :key="p.name" class="relative overflow-hidden bg-muted">
               <img :src="p.url!" :alt="p.name" class="block object-cover opacity-70" :class="imageCount > 1 ? 'h-32 w-32' : 'max-h-64 max-w-[240px]'" />
               <span v-if="m.pending === 'sending'" class="absolute inset-0 flex items-center justify-center"><UiSpinner :size="22" /></span>
+            </div>
+          </div>
+          <!-- File / ảnh đã tự xoá sau N ngày: thay link hỏng bằng một dòng báo -->
+          <div v-if="expiredFiles.length" class="relative mb-0.5 flex max-w-full flex-col gap-0.5">
+            <div
+              v-for="a in expiredFiles"
+              :key="a.id"
+              class="flex w-72 max-w-full items-center gap-2.5 border border-dashed border-border bg-muted/40 py-2 pl-2.5 pr-3"
+              :class="corner"
+              data-chat-file-expired
+            >
+              <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <UiIcon :name="a.is_image ? 'image' : 'file'" :size="18" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="line-clamp-1 text-sm font-medium leading-snug text-muted-foreground [overflow-wrap:anywhere]" :title="a.name">{{ a.name }}</span>
+                <span class="block text-xs text-muted-foreground">{{ expiredLabel(a) }}</span>
+              </span>
             </div>
           </div>
           <!-- File -->

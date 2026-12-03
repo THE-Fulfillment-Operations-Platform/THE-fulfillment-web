@@ -23,8 +23,17 @@ http://app.localhost {
 
 http://api.localhost {
 	encode zstd gzip
-	request_body {
-		max_size 25MB
+	# Như production: file chat tới 100 MB (+ khung multipart), còn lại 25MB.
+	handle /api/chat/conversations/*/files {
+		request_body {
+			max_size 110MB
+		}
+		reverse_proxy backend:8080
 	}
-	reverse_proxy backend:8080
+	handle {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy backend:8080
+	}
 }
