@@ -4,7 +4,7 @@ import type { BatchItemRef, Material, MaterialBucket, OrderItem, Priority } from
 import { formatDimMM } from '~/utils/format'
 import { PRIORITY_OPTIONS, PRIORITY, INTERNAL_STATUS } from '~/utils/enums'
 import { errorMessage } from '~/utils/api-error'
-import { itemStoreOrderId } from '~/utils/item'
+import { itemStoreOrderId, itemStoreName } from '~/utils/item'
 import { planBatchSplitByQuota, productCount } from '~/utils/batch'
 import { productionQuota } from '~/utils/quota'
 import { PAGE_SIZE_ALL } from '~/utils/pagination'
@@ -331,6 +331,7 @@ onMounted(() => {
                     />
                   </th>
                   <th class="table-th">Mã nội bộ</th>
+                  <th class="table-th">Seller</th>
                   <th class="table-th">Mã đơn shop</th>
                   <th class="table-th">
                     <button
@@ -372,6 +373,7 @@ onMounted(() => {
                       {{ partLabel(p) }}
                     </span>
                   </td>
+                  <td class="table-td font-medium text-foreground">{{ itemStoreName(it) }}</td>
                   <td class="table-td">{{ itemStoreOrderId(it) }}</td>
                   <td class="table-td">{{ it.sku_code }}</td>
                   <td class="table-td">{{ it.quantity }}</td>

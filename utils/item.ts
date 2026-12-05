@@ -9,6 +9,18 @@ export function itemStoreOrderId(it: OrderItem): string {
   return it.store_order_id ?? it.order?.store_order_id ?? '—'
 }
 
+/** Tên seller / shop của đơn, để màn gom batch lọc-ưu tiên theo seller thay vì chỉ
+ *  nhìn mã đơn (anh Kiên 05/12). Ưu tiên tên shop (Etsy), rồi tên/mã seller FFM. */
+export function itemStoreName(it: OrderItem): string {
+  return (
+    it.store_name ||
+    it.order?.store_name ||
+    it.order?.seller?.name ||
+    it.order?.seller?.code ||
+    '—'
+  )
+}
+
 /** True when this item's StoreOrderID is shared by more than one order (a repeated
  *  store order id worth flagging), as computed by the backend list endpoints. */
 export function itemStoreOrderDup(it: OrderItem): boolean {
