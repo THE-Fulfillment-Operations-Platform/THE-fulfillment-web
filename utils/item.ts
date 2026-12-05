@@ -9,16 +9,12 @@ export function itemStoreOrderId(it: OrderItem): string {
   return it.store_order_id ?? it.order?.store_order_id ?? '—'
 }
 
-/** Tên seller / shop của đơn, để màn gom batch lọc-ưu tiên theo seller thay vì chỉ
- *  nhìn mã đơn (anh Kiên 05/12). Ưu tiên tên shop (Etsy), rồi tên/mã seller FFM. */
-export function itemStoreName(it: OrderItem): string {
-  return (
-    it.store_name ||
-    it.order?.store_name ||
-    it.order?.seller?.name ||
-    it.order?.seller?.code ||
-    '—'
-  )
+/** Tên SELLER (chủ tài khoản) của đơn, để màn gom batch lọc-ưu tiên theo seller
+ *  (anh Kiên 05/12). Phải là tên seller — Alden, Khánh ly… — KHÔNG phải tên shop
+ *  Etsy (store_name) vì mỗi seller nhiều shop nên store_name ra quá nhiều giá trị.
+ *  Chỉ lấy từ seller đã preload (Order.Seller), không rơi về store_name. */
+export function itemSellerName(it: OrderItem): string {
+  return it.order?.seller?.name || it.order?.seller?.code || '—'
 }
 
 /** True when this item's StoreOrderID is shared by more than one order (a repeated
