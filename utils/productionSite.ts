@@ -45,6 +45,42 @@ export function productionSiteFilterOptions(): { value: string; label: string }[
   ]
 }
 
+export interface PartSiteBadge {
+  text: string
+  title: string
+  classes: string
+  /** Tài khoản bị giới hạn đang xem phần của nơi KHÁC: không mở được batch đó (API 404). */
+  foreign: boolean
+}
+
+/**
+ * Nhãn nơi cho MỘT phần batch của sản phẩm (chi tiết đơn, cột Batch màn Đơn hàng):
+ *  - tài khoản bị giới hạn nơi (`viewerSite` khác rỗng): phần ở nơi KHÁC nơi mình →
+ *    "Xưởng BG" — để người xưởng HN biết phần đó không phải việc của họ;
+ *  - tài khoản không giới hạn: phần ở nơi khác BG → tên nơi ("Hà Nội"); phần BG để
+ *    như cũ (null).
+ * Phần chưa kèm batch / API cũ chưa có production_site → null, không đoán.
+ */
+export function partSiteBadge(partSite: string | null | undefined, viewerSite: string | null | undefined): PartSiteBadge | null {
+  if (!partSite) return null
+  if (viewerSite) {
+    if (partSite === viewerSite) return null
+    return {
+      text: `Xưởng ${partSite}`,
+      title: `Phần này sản xuất ở xưởng ${productionSiteName(partSite)}, không phải việc của xưởng ${productionSiteName(viewerSite)}`,
+      classes: productionSiteBadgeClass(partSite),
+      foreign: true,
+    }
+  }
+  if (partSite === DEFAULT_PRODUCTION_SITE) return null
+  return {
+    text: productionSiteName(partSite),
+    title: `Nơi sản xuất của batch này: ${productionSiteName(partSite)}`,
+    classes: productionSiteBadgeClass(partSite),
+    foreign: false,
+  }
+}
+
 /**
  * Vai trò không gán được nơi sản xuất (API trả 400): OWNER / ADMIN / Kỹ thuật viên
  * quản trị cả hệ thống, Seller ở cổng seller riêng.

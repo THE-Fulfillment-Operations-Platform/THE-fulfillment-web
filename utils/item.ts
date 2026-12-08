@@ -79,6 +79,8 @@ export interface ItemBatch {
   material?: string
   /** Mọi phần của sản phẩm trong batch này đã bị huỷ (QC fail / huỷ batch). */
   scrapped: boolean
+  /** Nơi sản xuất của batch ("BG" / "HN") khi API nạp batch kèm phần; thiếu = không biết. */
+  site?: string
 }
 
 export function itemBatches(it: OrderItem): ItemBatch[] {
@@ -104,6 +106,7 @@ export function itemBatches(it: OrderItem): ItemBatch[] {
       label: batchRefLabel(p),
       material: p.material_code || p.material?.code || undefined,
       scrapped: !!p.scrapped_at,
+      site: p.batch?.production_site || undefined,
     })
   })
   return [...byKey.values()]

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ordersApi, trackingApi } from '~/services/api'
 import type { UpdateOrderInput, EditOrderItemInput, UpdateTrackingInput } from '~/services/api'
-import type { Order, OrderItem, OrderTrackingEvent, Role, Timeline, TrackingStatus } from '~/types'
+import type { BatchItemRef, Order, OrderItem, OrderTrackingEvent, Role, Timeline, TrackingStatus } from '~/types'
 import { useApiResource } from '~/composables/useApiResource'
 import { refreshActionCounts } from '~/composables/useActionCounts'
 import { useAuthStore } from '~/stores/auth'
@@ -23,11 +23,20 @@ import {
   orderInternalStatus,
 } from '~/utils/enums'
 import { batchRefLabel } from '~/utils/item'
+import { partSiteBadge } from '~/utils/productionSite'
 
 const route = useRoute()
 const id = route.params.id as string
 const auth = useAuthStore()
 const toast = useToastStore()
+
+// Nơi sản xuất của từng phần batch (anh Kiên 08/12): tài khoản bị giới hạn nơi thấy
+// nhãn "Xưởng BG" ở phần không phải việc của họ (và không mở được batch đó — API
+// trả 404); tài khoản không giới hạn thấy nhãn nơi khi phần không ở BG.
+const viewerSite = computed(() => auth.user?.production_site || '')
+function siteBadge(b: BatchItemRef) {
+  return partSiteBadge(b.batch?.production_site, viewerSite.value)
+}
 
 const { data: order, loading, error, reload } = useApiResource<Order>(() => ordersApi.get(id))
 
@@ -609,13 +618,21 @@ async function syncTracking() {
                 <NuxtLink
                   v-for="b in it.batch_items"
                   :key="b.id ?? b.batch_item_id ?? b.batch_id"
-                  :to="b.batch_id ? `/batches/${b.batch_id}` : ''"
+                  :to="b.batch_id && !siteBadge(b)?.foreign ? `/batches/${b.batch_id}` : ''"
                   class="inline-flex items-center gap-2 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
                 >
                   <!-- Mã batch (#102909); thiếu mã thì "id 1909" — không bao giờ "#" + id nội bộ. -->
                   <span class="font-medium text-foreground">{{ batchRefLabel(b) }}</span>
                   <span class="text-muted-foreground">{{ b.material_code || b.material?.code }}</span>
                   <UiStatusBadge kind="internal" :value="b.status" />
+                  <span
+                    v-if="siteBadge(b)"
+                    class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
+                    :class="siteBadge(b)!.classes"
+                    :title="siteBadge(b)!.title"
+                  >
+                    {{ siteBadge(b)!.text }}
+                  </span>
                 </NuxtLink>
               </div>
             </div>

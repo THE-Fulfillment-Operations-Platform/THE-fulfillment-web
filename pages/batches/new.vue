@@ -10,6 +10,7 @@ import { productionQuota } from '~/utils/quota'
 import { PAGE_SIZE_ALL } from '~/utils/pagination'
 import { useToastStore } from '~/stores/toast'
 import { useConfirm } from '~/composables/useConfirm'
+import { DEFAULT_PRODUCTION_SITE, PRODUCTION_SITES, productionSiteName } from '~/utils/productionSite'
 
 const toast = useToastStore()
 const router = useRouter()
@@ -32,6 +33,10 @@ const skuSortIcon = computed(() =>
 const priority = ref<Priority>('NORMAL')
 const dueDate = ref('')
 const note = ref('')
+// Nơi sản xuất của batch sắp tạo (anh Kiên 08/12): mặc định Bắc Giang; chọn Hà Nội
+// thì tài khoản xưởng HN thấy batch này ngay, khỏi tạo xong rồi mới chuyển.
+const productionSite = ref<string>(DEFAULT_PRODUCTION_SITE)
+const siteOptions = PRODUCTION_SITES.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))
 const creating = ref(false)
 
 // Kích thước tấm của từng NVL (material_id → Material). Cần cho preview chia
@@ -193,6 +198,7 @@ async function createBatch() {
   const skuSummary = skuCodes.length <= 3 ? skuCodes.join(', ') : `${skuCodes.length} SKU`
   const message =
     `Batch NVL: ${activeMaterial.value.material_name} (${activeMaterial.value.material_code})\n` +
+    `Nơi SX: ${productionSiteName(productionSite.value)}\n` +
     `Số sản phẩm đã chọn: ${selectedCount.value}\n` +
     `Tổng sản phẩm: ${selectedProducts.value}\n` +
     `SKU: ${skuSummary}` +
@@ -233,6 +239,7 @@ async function createBatch() {
       priority: priority.value,
       due_date: dueDate.value || undefined,
       note: note.value || undefined,
+      production_site: productionSite.value,
     })
     const skipped = data.skipped_item_ids?.length ?? 0
     const created = data.batches?.length ? data.batches : [data.batch]
@@ -240,7 +247,9 @@ async function createBatch() {
       created.length > 1
         ? `Đã tạo ${created.length} batch: ${created.map((b) => b.code).join(', ')}`
         : `Đã tạo batch ${created[0].code}`
-    toast.success(base + (skipped ? ` (bỏ qua ${skipped} sản phẩm)` : ''))
+    const siteNote =
+      productionSite.value !== DEFAULT_PRODUCTION_SITE ? ` — nơi SX ${productionSiteName(productionSite.value)}` : ''
+    toast.success(base + siteNote + (skipped ? ` (bỏ qua ${skipped} sản phẩm)` : ''))
     // Một batch → mở luôn; nhiều batch → về danh sách, các batch mới nằm trên cùng.
     router.push(created.length === 1 ? `/batches/${created[0].id}` : '/batches')
   } catch (e) {
@@ -438,6 +447,10 @@ onMounted(() => {
         </p>
 
         <div class="mt-4 space-y-3">
+          <div>
+            <label class="label">Nơi SX</label>
+            <UiSelect v-model="productionSite" :options="siteOptions" aria-label="Nơi sản xuất" />
+          </div>
           <div>
             <label class="label">Độ ưu tiên</label>
             <UiSelect v-model="priority" :options="priorityOptions" aria-label="Độ ưu tiên" />

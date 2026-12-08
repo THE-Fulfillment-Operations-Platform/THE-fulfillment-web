@@ -38,6 +38,7 @@ import { useApiResource } from '~/composables/useApiResource'
 import { formatDate, formatDateTime, isValidUrl } from '~/utils/format'
 import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
+import { partSiteBadge } from '~/utils/productionSite'
 import { useRowLink } from '~/composables/useRowLink'
 import { useSelection } from '~/composables/useSelection'
 import { useConfirm } from '~/composables/useConfirm'
@@ -380,6 +381,14 @@ const emptyText = computed(() => {
 // đếm cả hai con số. Chỉ chọn trong trang đang xem — đổi trang/bộ lọc/sắp xếp là
 // bỏ chọn, để không bao giờ xoá thứ không nhìn thấy.
 const auth = useAuthStore()
+
+// Nơi sản xuất của từng batch ở cột Batch (anh Kiên 08/12): tài khoản bị giới hạn nơi
+// thấy "Xưởng BG" ở batch không phải việc của họ (không mở được — API trả 404, nên
+// không làm link); tài khoản không giới hạn thấy nhãn nơi khi batch không ở BG.
+const viewerSite = computed(() => auth.user?.production_site || '')
+function batchSiteBadge(b: ItemBatch) {
+  return partSiteBadge(b.site, viewerSite.value)
+}
 
 const exportingImport = ref(false)
 async function exportAsImport() {
@@ -768,12 +777,18 @@ async function exportItems() {
                   >
                     <template v-for="b in rowBatches(it).slice(0, BATCH_CELL_MAX)" :key="b.key">
                       <NuxtLink
-                        v-if="b.batchId"
+                        v-if="b.batchId && !batchSiteBadge(b)?.foreign"
                         :to="`/batches/${b.batchId}`"
                         class="whitespace-nowrap font-medium text-primary hover:underline"
                         :class="b.scrapped ? 'line-through opacity-70' : ''"
                       >{{ b.label }}</NuxtLink>
                       <span v-else class="whitespace-nowrap text-muted-foreground">{{ b.label }}</span>
+                      <span
+                        v-if="batchSiteBadge(b)"
+                        class="whitespace-nowrap rounded px-1 text-[10px] font-semibold"
+                        :class="batchSiteBadge(b)!.classes"
+                        :title="batchSiteBadge(b)!.title"
+                      >{{ batchSiteBadge(b)!.text }}</span>
                     </template>
                     <span
                       v-if="rowBatches(it).length > BATCH_CELL_MAX"

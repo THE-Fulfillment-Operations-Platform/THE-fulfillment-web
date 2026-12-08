@@ -3,6 +3,7 @@
 // (id nội bộ 1909 viết thành "#1909" trông y mã #101909 — một batch khác hẳn).
 import type { OrderItem } from '../types'
 import { batchRefCode, batchRefLabel, itemBatches, itemBatchesText, itemBatchFilterParams } from '../utils/item'
+import { partSiteBadge } from '../utils/productionSite'
 
 let failures = 0
 let passed = 0
@@ -76,6 +77,21 @@ eq('id: / ID#', [itemBatchFilterParams('id:1909'), itemBatchFilterParams('ID#190
 eq('số trần là MÃ, không phải id', itemBatchFilterParams('1909'), { batch: '1909' })
 eq('trống', itemBatchFilterParams('   '), {})
 eq('chỉ #', itemBatchFilterParams('#'), {})
+
+// ---- Nơi sản xuất của từng phần (anh Kiên 08/12) ----
+const sited = item([
+  { id: 1, batch_id: 7, batch_code: '#107', batch: { id: 7, code: '#107', production_site: 'HN' } as never },
+  { id: 2, batch_id: 8, batch_code: '#108', batch: { id: 8, code: '#108', production_site: 'BG' } as never },
+  { id: 3, batch_id: 9, batch_code: '#109' },
+])
+eq('itemBatches mang nơi của batch', itemBatches(sited).map((b) => b.site ?? null), ['HN', 'BG', null])
+// Tài khoản xưởng HN: phần BG có nhãn "Xưởng BG" và không mở được; phần HN không nhãn.
+eq('HN thấy phần BG', partSiteBadge('BG', 'HN') && [partSiteBadge('BG', 'HN')!.text, partSiteBadge('BG', 'HN')!.foreign], ['Xưởng BG', true])
+eq('HN thấy phần HN', partSiteBadge('HN', 'HN'), null)
+// Admin / không giới hạn: chỉ phần không ở BG có nhãn (tên nơi).
+eq('admin thấy phần HN', partSiteBadge('HN', '') && [partSiteBadge('HN', '')!.text, partSiteBadge('HN', '')!.foreign], ['Hà Nội', false])
+eq('admin thấy phần BG', partSiteBadge('BG', ''), null)
+eq('thiếu nơi → không đoán', [partSiteBadge(undefined, 'HN'), partSiteBadge('', '')], [null, null])
 
 console.log(failures ? `${failures} phép thử HỎNG, ${passed} đạt` : `Tất cả ${passed} phép thử đạt`)
 process.exit(failures ? 1 : 0)

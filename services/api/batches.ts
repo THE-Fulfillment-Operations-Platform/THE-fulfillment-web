@@ -207,6 +207,9 @@ export interface CreateBatchInput {
   priority?: Priority
   due_date?: string
   note?: string
+  // Nơi sản xuất "BG" / "HN" (utils/productionSite.ts). Bỏ trống = BG; mã lạ → API 400.
+  // /api/batches/auto không nhận trường này (luôn tạo BG).
+  production_site?: string
 }
 
 export const batchesApi = {
