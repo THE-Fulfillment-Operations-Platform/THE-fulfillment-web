@@ -3,6 +3,7 @@ import { useAuthStore } from '~/stores/auth'
 import { ROLE_LABEL } from '~/utils/enums'
 import { useSidebar } from '~/composables/useSidebar'
 import { usePwaInstall } from '~/composables/usePwaInstall'
+import { productionSiteName } from '~/utils/productionSite'
 
 const auth = useAuthStore()
 const { toggle } = useSidebar()
@@ -29,6 +30,15 @@ const { installed } = usePwaInstall()
     </div>
 
     <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+      <!-- Tài khoản bị giới hạn nơi sản xuất (anh Kiên 08/12): nhắc rõ đang xem
+           dữ liệu của xưởng nào, kẻo tưởng thiếu batch / đơn. -->
+      <span
+        v-if="auth.user?.production_site"
+        class="inline-flex items-center rounded-md bg-fuchsia-100 px-2 py-0.5 text-xs font-semibold text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300"
+        :title="`Tài khoản này chỉ thấy batch, đơn, QC, xuất kho của xưởng ${productionSiteName(auth.user.production_site)}`"
+      >
+        Xưởng {{ auth.user.production_site }}
+      </span>
       <div class="hidden max-w-[12rem] text-right lg:block">
         <p class="truncate text-sm font-medium text-foreground">{{ auth.fullName }}</p>
         <p class="truncate text-xs text-muted-foreground">{{ auth.role ? ROLE_LABEL[auth.role] : '' }}</p>

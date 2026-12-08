@@ -53,5 +53,12 @@ const bad = batchFiltersFromQuery({ material_id: 'abc', date_from: '24/11/2026',
 eq('bậy bị bỏ', [bad.material_id, bad.date_from, bad.seller_id, bad.status], [undefined, undefined, ['4'], ['CUT']])
 eq('khoá lặp / mảng', batchFiltersFromQuery({ seller_id: ['1,2', '3'] }).seller_id, ['1', '2', '3'])
 
+// Nơi sản xuất (anh Kiên 08/12): gửi đúng mã, URL khứ hồi, mã lạ bị bỏ, trống = không gửi.
+eq('nơi SX → tham số', batchFilterParams({ ...blank(), production_site: 'HN' }).production_site, 'HN')
+eq('nơi SX trống → không gửi', batchFilterParams({ ...blank(), production_site: '' }).production_site, undefined)
+eq('nơi SX → URL', batchFiltersToQuery({ ...blank(), production_site: 'HN' }), { production_site: 'HN' })
+eq('nơi SX ← URL', batchFiltersFromQuery({ production_site: 'HN' }).production_site, 'HN')
+eq('nơi SX lạ bị bỏ', batchFiltersFromQuery({ production_site: 'XX' }).production_site, undefined)
+
 if (failures) { console.log(`${failures} phép thử hỏng, ${passed} đạt`); process.exit(1) }
 console.log(`[${tz}] Tất cả ${passed} phép thử đạt`)

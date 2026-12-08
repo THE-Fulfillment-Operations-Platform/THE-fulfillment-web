@@ -9,6 +9,7 @@ import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
 import { useConfirm } from '~/composables/useConfirm'
 import { ROLE_LABEL } from '~/utils/enums'
+import { PRODUCTION_SITES, productionSiteName, roleCanHaveSite } from '~/utils/productionSite'
 
 // User management (Wireframe: Users/Audit). Owner/Admin create staff & seller
 // accounts and assign roles. Passwords are write-only — edit leaves it blank to
@@ -61,9 +62,24 @@ const form = reactive<UserInput>({
   role: 'OPS',
   seller_id: undefined,
   is_active: true,
+  production_site: '',
 })
 
 const isSellerRole = computed(() => form.role === 'SELLER')
+
+// ---- Nơi sản xuất (anh Kiên 08/12) ---------------------------------------------------
+// Tài khoản gắn một nơi (vd xưởng Hà Nội) chỉ thấy batch, đơn, QC, xuất kho của nơi đó
+// — API lọc. "" = không giới hạn (mọi tài khoản cũ). OWNER / ADMIN / Kỹ thuật viên /
+// Seller không gán được (API trả 400), nên ô khoá về "Không giới hạn".
+const siteLocked = computed(() => !roleCanHaveSite(form.role))
+const siteFormOptions = [
+  { value: '', label: 'Không giới hạn (thấy tất cả)' },
+  ...PRODUCTION_SITES.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` })),
+]
+/** Giá trị gửi lên: vai trò không gán được thì luôn "". */
+function sitePayload(): string {
+  return siteLocked.value ? '' : (form.production_site ?? '')
+}
 
 // Chỉ OWNER tạo/sửa được tài khoản OWNER; chỉ OWNER hoặc Kỹ thuật viên tạo/sửa
 // được tài khoản Kỹ thuật viên (backend chặn) — không mời bấm thứ chắc chắn bị
@@ -130,6 +146,7 @@ function tickAll(on: boolean) {
 // cũng gán form.role và không được xoá mất bộ tick tuỳ chỉnh đang có.
 function onRoleChange(role: Role) {
   ticks.value = new Set(roleDefaults(role))
+  if (!roleCanHaveSite(role)) form.production_site = ''
 }
 
 /** Giá trị gửi lên: null = theo vai trò; undefined = không đụng tới. */
@@ -174,6 +191,7 @@ function openCreate() {
   form.role = 'OPS'
   form.seller_id = undefined
   form.is_active = true
+  form.production_site = ''
   initTicks()
   open.value = true
 }
@@ -186,6 +204,7 @@ function openEdit(u: User) {
   form.role = u.role
   form.seller_id = u.seller_id ?? undefined
   form.is_active = u.is_active
+  form.production_site = u.production_site ?? ''
   initTicks()
   open.value = true
 }
@@ -224,6 +243,7 @@ async function submit() {
         role: form.role,
         seller_id: isSellerRole.value ? form.seller_id : undefined,
         is_active: form.is_active,
+        production_site: sitePayload(),
       }
       if (form.password) payload.password = form.password
       const perms = permissionsPayload()
@@ -255,6 +275,7 @@ async function createUser(restoreDeleted: boolean) {
       role: form.role,
       seller_id: isSellerRole.value ? form.seller_id : undefined,
       is_active: form.is_active,
+      production_site: sitePayload(),
       permissions: permissionsPayload() ?? null,
       ...(restoreDeleted ? { restore_deleted: true } : {}),
     })
@@ -387,6 +408,7 @@ const ROLE_BADGE: Record<Role, string> = {
                 <th class="table-th">Email</th>
                 <th class="table-th">Vai trò</th>
                 <th class="table-th">Quyền</th>
+                <th class="table-th" title="Tài khoản có nơi sản xuất chỉ thấy batch, đơn, QC, xuất kho của nơi đó">Nơi SX</th>
                 <th class="table-th">Seller</th>
                 <th class="table-th">Trạng thái</th>
                 <th class="table-th"></th>
@@ -403,6 +425,17 @@ const ROLE_BADGE: Record<Role, string> = {
                 </td>
                 <td class="table-td text-xs" :class="u.permissions == null ? 'text-muted-foreground' : 'font-medium text-indigo-600 dark:text-indigo-300'">
                   {{ permSummary(u) }}
+                </td>
+                <td class="table-td text-xs">
+                  <!-- Bị giới hạn nơi là điều đáng chú ý (kể cả nơi BG) nên luôn tô nổi. -->
+                  <span
+                    v-if="u.production_site"
+                    class="inline-flex items-center rounded-md bg-fuchsia-100 px-1.5 py-0.5 font-semibold text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300"
+                    :title="`Chỉ thấy batch, đơn, QC, xuất kho của ${productionSiteName(u.production_site)}`"
+                  >
+                    {{ productionSiteName(u.production_site) }}
+                  </span>
+                  <span v-else class="text-muted-foreground">Tất cả</span>
                 </td>
                 <td class="table-td text-xs text-muted-foreground">{{ u.seller_id ? '#' + u.seller_id : '—' }}</td>
                 <td class="table-td">
@@ -490,6 +523,20 @@ const ROLE_BADGE: Record<Role, string> = {
           Tài khoản Seller phải gắn với một seller đã có. Chưa có thì
           <NuxtLink to="/master-data?tab=sellers" class="underline">tạo seller mới</NuxtLink>.
         </p>
+        <div>
+          <label class="label">Nơi sản xuất</label>
+          <UiSelect
+            v-model="form.production_site"
+            :options="siteFormOptions"
+            :disabled="siteLocked"
+            aria-label="Nơi sản xuất"
+          />
+          <p class="mt-1 text-[11px] text-muted-foreground">
+            <template v-if="isSellerRole">Tài khoản Seller dùng cổng seller riêng, không gán nơi sản xuất.</template>
+            <template v-else-if="siteLocked">{{ ROLE_LABEL[form.role] }} luôn thấy tất cả, không gán nơi sản xuất.</template>
+            <template v-else>Tài khoản có nơi sản xuất chỉ thấy batch, đơn, QC, xuất kho của nơi đó.</template>
+          </p>
+        </div>
         <label class="flex cursor-pointer items-center gap-2">
           <input v-model="form.is_active" type="checkbox" class="h-4 w-4 rounded border-border text-primary focus:ring-ring" />
           <span class="text-sm text-foreground">Tài khoản hoạt động</span>

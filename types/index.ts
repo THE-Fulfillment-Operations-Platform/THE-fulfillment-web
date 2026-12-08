@@ -150,6 +150,11 @@ export interface User {
   permissions?: string[] | null
   /** Quyền thực tế sau khi tính mặc định vai trò — dùng để ẩn/hiện menu, nút. */
   effective_permissions?: string[]
+  /**
+   * Nơi sản xuất của tài khoản ("BG" / "HN", utils/productionSite.ts): chỉ thấy
+   * batch, đơn, QC, xuất kho của nơi đó. "" / thiếu = không giới hạn (thấy tất cả).
+   */
+  production_site?: string
 }
 
 // Một màn tick được trong form người dùng (danh mục do backend trả).
@@ -994,6 +999,23 @@ export interface Batch {
   // yêu cầu khách; các batch con cũ giờ là batch thường (giữ nguyên mã).
   // Print/Cut links attached to the whole batch (entered once, shared by designs).
   links?: BatchLink[]
+  // Nơi sản xuất ("BG" / "HN", utils/productionSite.ts). Batch cũ đều là BG; API
+  // cũ không trả thì coi như BG.
+  production_site?: string
+}
+
+/** PATCH /api/batches/production-site — chuyển nơi sản xuất một hoặc nhiều batch (admin). */
+export interface SetBatchProductionSiteInput {
+  batch_ids: number[]
+  production_site: string
+}
+
+export interface SetBatchProductionSiteResult {
+  /** Số batch đã đổi nơi. */
+  updated: number
+  production_site: string
+  /** Số đơn giờ có phần ở cả hai nơi (đơn nhiều chất liệu) — > 0 thì cảnh báo. */
+  split_orders: number
 }
 
 export interface BatchLink {

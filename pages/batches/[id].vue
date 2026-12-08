@@ -16,6 +16,7 @@ import { useToastStore } from '~/stores/toast'
 import { useConfirm } from '~/composables/useConfirm'
 import { useSelection } from '~/composables/useSelection'
 import { refreshActionCounts } from '~/composables/useActionCounts'
+import { productionSiteBadgeClass, productionSiteName } from '~/utils/productionSite'
 
 const route = useRoute()
 const id = route.params.id as string
@@ -66,6 +67,11 @@ const liveItemCount = computed(() => items.value.filter((i) => !i.scrapped_at).l
 // Chuyển chặng in/cắt là "Thao tác" của Bảng sản xuất — khớp guard BE
 // PATCH /batches/:id/status.
 const canChangeStatus = computed(() => auth.can('production.manage'))
+
+// Nơi sản xuất (anh Kiên 08/12): chuyển batch sang Bắc Giang / Hà Nội — chỉ OWNER /
+// ADMIN / Kỹ thuật viên, khớp guard BE PATCH /api/batches/production-site.
+const canMoveSite = computed(() => auth.hasAdminRights && !auth.user?.production_site)
+const siteDialogOpen = ref(false)
 
 // Batch đã QC (roll-up từ item đã QC ở trạm QC) → khoá board, không cho hạ cấp
 // trạng thái sản xuất. QC_PASSED chỉ do trạm QC đặt, 1 lần cho cả sản phẩm.
@@ -919,6 +925,13 @@ async function printLabels() {
                 <UiStatusBadge kind="internal" :value="batch.status" />
                 <UiStatusBadge kind="priority" :value="batch.priority || 'NORMAL'" />
                 <span
+                  class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold"
+                  :class="productionSiteBadgeClass(batch.production_site)"
+                  title="Nơi sản xuất của batch"
+                >
+                  Nơi SX: {{ productionSiteName(batch.production_site) }}
+                </span>
+                <span
                   v-if="closed"
                   class="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
                 >
@@ -953,6 +966,14 @@ async function printLabels() {
               <button class="btn-secondary" :disabled="downloadingDesignZip" @click="downloadBatchDesign">
                 <UiSpinner v-if="downloadingDesignZip" :size="16" />
                 <UiIcon v-else name="download" :size="16" /> Tải file thiết kế (ZIP)
+              </button>
+              <button
+                v-if="canMoveSite"
+                class="btn-secondary"
+                title="Chuyển batch này sang Bắc Giang / Hà Nội — tài khoản xưởng nơi đó thấy batch và các đơn trong nó"
+                @click="siteDialogOpen = true"
+              >
+                <UiIcon name="layers" :size="16" /> Chuyển nơi SX
               </button>
               <button
                 v-if="canScrap"
@@ -1419,5 +1440,15 @@ async function printLabels() {
         </button>
       </template>
     </UiModal>
+
+    <!-- Chuyển nơi sản xuất (admin) -->
+    <BatchesProductionSiteDialog
+      v-if="canMoveSite && batch"
+      v-model="siteDialogOpen"
+      :batch-ids="[batch.id]"
+      :subject="`batch ${batch.code}`"
+      :current-site="batch.production_site || 'BG'"
+      @done="reload()"
+    />
   </div>
 </template>

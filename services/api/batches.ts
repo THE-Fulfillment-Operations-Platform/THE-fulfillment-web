@@ -3,6 +3,7 @@ import type {
   Timeline,
   Batch, BatchLink, BatchLinkKind, CreateBatchResult, InternalStatus, Priority, ListParams,
   ScrapBatchInput, ScrapBatchResult, RemoveBatchItemsInput, RemoveBatchItemsResult,
+  SetBatchProductionSiteInput, SetBatchProductionSiteResult,
 } from '~/types'
 
 // ---- Tự tạo batch (hệ thống tự gom cả pool, tự sinh mã) ---------------------
@@ -167,6 +168,9 @@ export interface BatchListParams extends ListParams {
   handed_over_to?: string
   // oldest = cũ nhất trước (cột còn việc của Bảng sản xuất); mặc định mới nhất trước.
   sort?: 'newest' | 'oldest'
+  // Nơi sản xuất "BG" / "HN" (utils/productionSite.ts). Tài khoản bị giới hạn nơi thì
+  // API tự ép về nơi của họ, tham số này không nới ra được.
+  production_site?: string
 }
 
 /** GET /api/batches/stage-counts — số batch mỗi chặng dưới bộ lọc (bỏ qua status/stage/open). */
@@ -233,6 +237,13 @@ export const batchesApi = {
   // phẩm quay về hàng chờ gom batch (hoặc hàng chờ thiết kế nếu lỗi từ file).
   scrap: (id: number | string, body: ScrapBatchInput) =>
     apiPost<ScrapBatchResult>(`/api/batches/${id}/scrap`, body),
+  // Chuyển nơi sản xuất (anh Kiên 08/12): một hoặc nhiều batch sang BG / HN. Chỉ
+  // OWNER / ADMIN / Kỹ thuật viên. Đơn đi theo batch.
+  setProductionSite: (batchIds: number[], site: string) =>
+    apiPatch<SetBatchProductionSiteResult>('/api/batches/production-site', {
+      batch_ids: batchIds,
+      production_site: site,
+    } satisfies SetBatchProductionSiteInput),
   // Hệ thống tự gom CẢ pool design-ready thành batch (phân theo NVL, chia theo
   // định mức, tự sinh mã) — người vận hành chỉ bấm một nút và đọc kết quả.
   autoCreate: () => apiPost<AutoCreateBatchesResult>('/api/batches/auto', {}),

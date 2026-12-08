@@ -24,6 +24,8 @@ import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
 import { useConfirm } from '~/composables/useConfirm'
 import { useRowLink } from '~/composables/useRowLink'
+import { useSelection } from '~/composables/useSelection'
+import { productionSiteBadgeClass, productionSiteFilterOptions, productionSiteName } from '~/utils/productionSite'
 
 // Bấm vào bất kỳ đâu trên một dòng là vào thẳng chi tiết (xem useRowLink).
 const { rowLinkAttrs } = useRowLink()
@@ -34,6 +36,13 @@ const auth = useAuthStore()
 // Gom batch + gắn file sản xuất: quyền "Thao tác" của màn Batch — khớp guard BE
 // trên /api/batches/auto và /api/batches/links/*.
 const canDesignOps = computed(() => auth.can('batches.manage'))
+
+// Nơi sản xuất (anh Kiên 08/12). Tài khoản bị giới hạn nơi (xưởng HN…) chỉ nhận batch
+// của nơi mình — API ép — nên không có ô lọc / cột Nơi SX. Chuyển nơi: chỉ OWNER /
+// ADMIN / Kỹ thuật viên (khớp guard BE PATCH /api/batches/production-site).
+const restrictedSite = computed(() => auth.user?.production_site || '')
+const canMoveSite = computed(() => auth.hasAdminRights && !restrictedSite.value)
+const siteOptions = computed(() => (restrictedSite.value ? [] : productionSiteFilterOptions()))
 
 const filters = reactive({
   material_id: '',
@@ -53,6 +62,7 @@ const filters = reactive({
   // riêng — đặt khi mở từ ô "Đã xuất kho" ở Tổng quan (anh Kiên 02/12), hiện bằng chip.
   handed_from: '',
   handed_to: '',
+  production_site: '', // server-side: nơi sản xuất BG / HN ('' = mọi nơi)
   page: 1,
   page_size: 20,
 })
@@ -82,7 +92,7 @@ function listQuery(): Record<string, string> {
   if (hasUrl) {
     Object.assign(filters, {
       material_id: '', priority: '', batch_id: '', sku: '', code: '', seller_id: [], store_order: '',
-      date_from: '', date_to: '', handed_from: '', handed_to: '', overdue: false, page: 1, page_size: 20,
+      date_from: '', date_to: '', handed_from: '', handed_to: '', production_site: '', overdue: false, page: 1, page_size: 20,
     }, fields)
     filters.status = stagesFromQuery(status, BATCH_LIST_LEGACY)
     filters.overdue = qs.overdue === '1'
@@ -91,6 +101,9 @@ function listQuery(): Record<string, string> {
     const ps = Number(Array.isArray(qs.page_size) ? qs.page_size[0] : qs.page_size)
     if (Number.isInteger(ps) && ps >= 1 && ps <= 200) filters.page_size = ps
   }
+  // Tài khoản bị giới hạn nơi không có ô Nơi SX: bỏ giá trị cũ còn nhớ (sessionStorage /
+  // link dán vào), kẻo một bộ lọc vô hình làm danh sách trống không rõ lý do.
+  if (restrictedSite.value) filters.production_site = ''
 }
 watch(
   () => JSON.stringify(listQuery()),
@@ -171,8 +184,19 @@ const rows = computed(() => {
 
 const overdueOnPage = computed(() => (data.value ?? []).filter(isBatchOverdue).length)
 
+// ---- Chuyển nơi sản xuất hàng loạt (admin) ----------------------------------------
+// Tick giữ qua các trang (thanh trên bảng ghi tổng số đã chọn); đổi bộ lọc thì bỏ
+// chọn, kẻo chuyển cả batch đã khuất khỏi danh sách đang xem.
+const siteSel = useSelection(() => rows.value)
+const siteDialogOpen = ref(false)
+function onSiteMoved() {
+  siteSel.clear()
+  reload()
+}
+
 function applyFilters() {
   filters.page = 1
+  siteSel.clear()
   reload()
 }
 
@@ -204,6 +228,7 @@ function exportBatches() {
   }
   exportCsv(`batches-${new Date().toISOString().slice(0, 10)}`, list, [
     { label: 'Batch', value: 'code' },
+    { label: 'Nơi SX', value: (b) => b.production_site || 'BG' },
     { label: 'Chất liệu', value: (b) => batchMaterialLabel(b) },
     { label: 'Số lượng SP', value: (b) => batchProductTotal(b) ?? '' },
     { label: 'NVL cần (tấm)', value: (b) => batchMaterialUnits(b) ?? '' },
@@ -298,6 +323,7 @@ async function autoCreateBatches() {
         :seller-options="sellerOptions"
         :status-options="statusOptions"
         :priority-options="priorityOptions"
+        :site-options="siteOptions"
         @apply="applyFilters"
       />
       <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
@@ -316,6 +342,12 @@ async function autoCreateBatches() {
     </div>
 
     <div class="card overflow-hidden">
+      <!-- Chuyển nơi sản xuất: trượt xuống khi có batch được tick (chỉ admin). -->
+      <UiBulkBar v-if="canMoveSite" :count="siteSel.count.value" noun="batch" @clear="siteSel.clear()">
+        <button class="btn-primary" title="Chuyển các batch đã chọn sang Bắc Giang / Hà Nội" @click="siteDialogOpen = true">
+          <UiIcon name="layers" :size="16" /> Chuyển nơi SX ({{ siteSel.count.value }})
+        </button>
+      </UiBulkBar>
       <UiStateBlock
         :loading="loading"
         :error="error"
@@ -331,7 +363,19 @@ async function autoCreateBatches() {
           <table class="min-w-full divide-y divide-border">
             <thead class="bg-muted">
               <tr>
+                <th v-if="canMoveSite" class="table-th w-8">
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+                    :checked="siteSel.allSelected.value"
+                    :indeterminate.prop="siteSel.someSelected.value"
+                    title="Chọn tất cả batch đang hiện để chuyển nơi sản xuất"
+                    aria-label="Chọn tất cả batch đang hiện"
+                    @change="siteSel.toggleAll()"
+                  />
+                </th>
                 <th class="table-th">Batch</th>
+                <th v-if="!restrictedSite" class="table-th" title="Nơi sản xuất: Bắc Giang (BG) / Hà Nội (HN)">Nơi SX</th>
                 <th class="table-th">Chất liệu</th>
                 <th class="table-th" title="Seller có hàng trong batch">Seller</th>
                 <th class="table-th" title="Tổng số sản phẩm trong batch (cộng SL từng dòng)">Số lượng SP</th>
@@ -352,6 +396,18 @@ async function autoCreateBatches() {
                 class="hover:bg-muted"
                 :class="{ 'bg-rose-50/40 dark:bg-rose-500/5': isBatchOverdue(b) }"
               >
+                <td v-if="canMoveSite" class="table-td w-8">
+                  <!-- Ô tick bọc trong label cho dễ bấm; bấm vào đây không mở chi tiết (useRowLink bỏ qua label/input). -->
+                  <label class="-m-2 inline-flex cursor-pointer p-2">
+                    <input
+                      type="checkbox"
+                      class="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+                      :checked="siteSel.isSelected(b.id)"
+                      :aria-label="`Chọn batch ${b.code}`"
+                      @change="siteSel.toggle(b.id)"
+                    />
+                  </label>
+                </td>
                 <td class="table-td font-medium text-foreground">
                   <div class="flex items-center gap-1.5">
                     <span>{{ b.code }}</span>
@@ -364,6 +420,15 @@ async function autoCreateBatches() {
                       Đã đóng
                     </span>
                   </div>
+                </td>
+                <td v-if="!restrictedSite" class="table-td">
+                  <span
+                    class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-semibold"
+                    :class="productionSiteBadgeClass(b.production_site)"
+                    :title="productionSiteName(b.production_site)"
+                  >
+                    {{ b.production_site || 'BG' }}
+                  </span>
                 </td>
                 <td class="table-td">{{ batchMaterialLabel(b) }}</td>
                 <td class="table-td max-w-[12rem] truncate" :title="sellerFull(b) || undefined">{{ sellerSummary(b) }}</td>
@@ -498,5 +563,12 @@ async function autoCreateBatches() {
     </UiModal>
 
     <BatchesLinkImportDialog v-model="linkImportOpen" @done="reload" />
+    <BatchesProductionSiteDialog
+      v-if="canMoveSite"
+      v-model="siteDialogOpen"
+      :batch-ids="siteSel.selectedIds.value"
+      :subject="`${siteSel.count.value} batch`"
+      @done="onSiteMoved"
+    />
   </div>
 </template>

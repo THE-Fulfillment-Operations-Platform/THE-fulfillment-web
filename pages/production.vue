@@ -20,6 +20,8 @@ import {
   type BoardColumnSpec,
 } from '~/utils/batchStages'
 import { errorMessage } from '~/utils/api-error'
+import { DEFAULT_PRODUCTION_SITE, productionSiteBadgeClass, productionSiteFilterOptions, productionSiteName } from '~/utils/productionSite'
+import { useAuthStore } from '~/stores/auth'
 
 // Bảng sản xuất. Bộ lọc giống màn Batch (cùng BatchesFilterGrid) + ô tìm nhanh.
 //   - Lọc ở SERVER (/api/batches): mỗi cột gọi riêng với cùng bộ lọc, nên số trên
@@ -52,15 +54,24 @@ const blank = () => ({
   priority: '',
   date_from: '',
   date_to: '',
+  production_site: '', // nơi sản xuất BG / HN ('' = mọi nơi)
 })
 type Filters = ReturnType<typeof blank>
+
+// Nơi sản xuất (anh Kiên 08/12): tài khoản bị giới hạn nơi chỉ nhận batch của nơi
+// mình (API ép) nên không có ô Nơi SX, và bỏ giá trị lạc trên URL kẻo lọc vô hình.
+const auth = useAuthStore()
+const restrictedSite = computed(() => auth.user?.production_site || '')
+const siteOptions = computed(() => (restrictedSite.value ? [] : productionSiteFilterOptions()))
 
 function fromQuery(): Filters {
   // Ngày xuất kho (?handed_from/_to) chỉ dành cho màn Batch (mở từ Tổng quan): bảng
   // không có chip hiện nó, nên bỏ — không để một bộ lọc vô hình.
   const { handed_from: _hf, handed_to: _ht, ...parsed } = batchFiltersFromQuery(route.query)
   // Chỉ nhận mã chặng; link cũ (?status=PENDING / HANDED_OVER…) đổi sang chặng cùng nghĩa.
-  return { ...blank(), ...parsed, status: stagesFromQuery(parsed.status) }
+  const out = { ...blank(), ...parsed, status: stagesFromQuery(parsed.status) }
+  if (restrictedSite.value) out.production_site = ''
+  return out
 }
 
 const filters = reactive<Filters>(fromQuery())
@@ -233,6 +244,7 @@ const WIDE = 'grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-4
         :seller-options="sellerOptions"
         :status-options="statusOptions"
         :priority-options="priorityOptions"
+        :site-options="siteOptions"
         @apply="applyFilters"
       >
         <template #extra>
@@ -306,6 +318,16 @@ const WIDE = 'grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-4
                      mà không phải mở chi tiết. min-w-0 + truncate để mã batch dài
                      không đẩy badge ưu tiên rớt dòng. -->
                 <span v-if="b.created_at" class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{ formatDate(b.created_at) }}</span>
+                <!-- Nơi sản xuất: chỉ gắn chip cho batch KHÔNG ở nơi mặc định (BG), để
+                     batch đẩy sang xưởng khác nổi lên mà bảng không rối thêm. -->
+                <span
+                  v-if="(b.production_site || DEFAULT_PRODUCTION_SITE) !== DEFAULT_PRODUCTION_SITE"
+                  class="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                  :class="productionSiteBadgeClass(b.production_site)"
+                  :title="`Nơi sản xuất: ${productionSiteName(b.production_site)}`"
+                >
+                  {{ b.production_site }}
+                </span>
                 <UiStatusBadge kind="priority" :value="b.priority || 'NORMAL'" />
               </div>
               <!-- Vật liệu in đậm, to hơn phần còn lại: nhân viên nhìn thẻ để đi lấy

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Lưới ô lọc batch dùng chung cho màn Batch sản xuất và Bảng sản xuất: Mã batch,
-// Mã nội bộ đơn, Mã đơn shop, Seller, Chất liệu, SKU, Trạng thái, Ưu tiên,
+// Mã nội bộ đơn, Mã đơn shop, Seller, Chất liệu, Nơi SX (khi có siteOptions), SKU, Trạng thái, Ưu tiên,
 // Từ ngày / Đến ngày (ngày TẠO batch) và nút Lọc. Ô gõ lọc khi Enter, ô chọn lọc
 // ngay khi chọn xong. `filters` là reactive của trang cha — ô nào cũng ghi thẳng vào
 // đó; cha chỉ cần nghe `apply`. Slot `extra` chèn thêm ô ở đầu lưới (vd ô tìm nhanh).
@@ -13,6 +13,9 @@ defineProps<{
   sellerOptions: Opt[]
   statusOptions: Opt[]
   priorityOptions: Opt[]
+  // Ô "Nơi SX" (utils/productionSite.ts): chỉ hiện khi trang cha truyền vào — tài
+  // khoản bị giới hạn nơi sản xuất không có ô này (API đã ép về nơi của họ).
+  siteOptions?: Opt[]
 }>()
 const emit = defineEmits<{ (e: 'apply'): void }>()
 const apply = () => emit('apply')
@@ -50,6 +53,10 @@ const apply = () => emit('apply')
     <div>
       <label class="label">Chất liệu</label>
       <UiSelect v-model="filters.material_id" :options="materialOptions" aria-label="Chất liệu" @change="apply" />
+    </div>
+    <div v-if="siteOptions?.length">
+      <label class="label">Nơi SX</label>
+      <UiSelect v-model="filters.production_site" :options="siteOptions" aria-label="Nơi sản xuất" @change="apply" />
     </div>
     <div>
       <label class="label">SKU</label>

@@ -11,6 +11,12 @@ export interface UserInput {
   /** Quyền tick riêng; null = theo mặc định của vai trò. Bỏ trống = không đổi. */
   permissions?: string[] | null
   /**
+   * Nơi sản xuất ("BG" / "HN"): tài khoản chỉ thấy batch, đơn, QC, xuất kho của nơi
+   * đó. "" = không giới hạn. Bỏ trống (không gửi) = không đổi. API từ chối nơi khác
+   * rỗng cho OWNER / ADMIN / Kỹ thuật viên / Seller.
+   */
+  production_site?: string
+  /**
    * Xác nhận dùng lại một tài khoản ĐÃ XOÁ đang giữ email này. Thiếu cờ thì
    * backend từ chối với code USER_DELETED_EMAIL kèm tên tài khoản cũ, để người
    * dùng biết mình sắp nhận lại lịch sử công việc của ai trước khi đồng ý.
