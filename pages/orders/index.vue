@@ -38,7 +38,7 @@ import { useApiResource } from '~/composables/useApiResource'
 import { formatDate, formatDateTime, isValidUrl } from '~/utils/format'
 import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
-import { partSiteBadge } from '~/utils/productionSite'
+import { orderSiteBadge, orderSiteFilterOptions, partSiteBadge, type OrderSiteBadge } from '~/utils/productionSite'
 import { useRowLink } from '~/composables/useRowLink'
 import { useSelection } from '~/composables/useSelection'
 import { useConfirm } from '~/composables/useConfirm'
@@ -71,6 +71,9 @@ const filters = reactive({
   label: '',
   // Đơn vị gửi: '' = tất cả, id đơn vị, 'unknown' = chưa rõ (anh Kiên 30/11).
   channel: '',
+  // Nơi SX của ĐƠN (Nghĩa 09/12, #12870): '' = tất cả, BG (gồm đơn chưa vào batch),
+  // HN, SPLIT = tách 2 nơi. Ẩn với tài khoản bị giới hạn nơi (xem siteFilterParam).
+  production_site: '',
   // Ô Batch ID: MÃ batch như màn Batch hiện (#102909 / 102909), hoặc gõ rõ
   // "id 1909" để lọc theo id nội bộ — xem itemBatchFilterParams. Đổi tên từ
   // batch_id (23/11/2026): ô này từng gửi thẳng số gõ vào làm id nội bộ.
@@ -98,6 +101,7 @@ function clearFilterFields() {
   filters.warranty = ''
   filters.label = ''
   filters.channel = ''
+  filters.production_site = ''
   filters.material_id = ''
   filters.batch = ''
   filters.date_from = ''
@@ -147,6 +151,16 @@ const sort = reactive<{ by: '' | 'sku' | 'quantity' | 'created_at'; dir: 'asc' |
 })
 usePersistedFilters('orders-sort', sort)
 
+const auth = useAuthStore()
+// Nơi sản xuất của tài khoản bị giới hạn (xưởng HN); '' = mọi nơi. API đã ép tài
+// khoản đó chỉ thấy đơn có phần ở nơi mình, nên màn này không có ô Nơi SX cho họ
+// (như màn Batch) và giá trị lọc còn nhớ từ phiên khác cũng không gửi đi.
+const viewerSite = computed(() => auth.user?.production_site || '')
+function siteFilterParam(): string | undefined {
+  return viewerSite.value ? undefined : filters.production_site || undefined
+}
+const siteFilterOptions = orderSiteFilterOptions()
+
 // Bộ lọc đang áp dụng (không kèm phân trang / sắp xếp) — dùng chung cho danh sách
 // và nút "Xuất theo mẫu import".
 function filterParams() {
@@ -160,6 +174,7 @@ function filterParams() {
     warranty: (filters.warranty || undefined) as 'eligible' | 'child' | 'root' | undefined,
     label: (filters.label || undefined) as 'yes' | 'no' | undefined,
     channel: filters.channel || undefined,
+    production_site: siteFilterParam(),
     material_id: filters.material_id ? Number(filters.material_id) : undefined,
     ...itemBatchFilterParams(filters.batch),
     date_from: apiInstantFrom(filters.date_from),
@@ -176,6 +191,8 @@ const { data, meta, loading, error, reload } = useApiResource<OrderItem[]>(() =>
     with_seller: true,
     // Cờ "Đã có file SX" cho chip cột Trạng thái (cũng opt-in, một câu lệnh nữa).
     with_files: true,
+    // Nơi SX của đơn cho nhãn cạnh mã (BG / HN / BG + HN) — một câu lệnh gộp nữa.
+    with_site: true,
     sort: sort.by || undefined,
     order: sort.by ? sort.dir : undefined,
     page: filters.page,
@@ -366,6 +383,16 @@ const batchesByItem = computed(() => {
 function rowBatches(it: OrderItem): ItemBatch[] {
   return batchesByItem.value.get(it.id) ?? []
 }
+// Nhãn Nơi SX của ĐƠN cạnh mã (Nghĩa 09/12, #12870: mọi đơn đều có nhãn, BG cũng
+// hiện) — tính một lần cho cả trang như cột Batch.
+const siteBadgeByItem = computed(() => {
+  const m = new Map<number, OrderSiteBadge | null>()
+  for (const it of items.value) m.set(it.id, orderSiteBadge(it.order))
+  return m
+})
+function rowSiteBadge(it: OrderItem): OrderSiteBadge | null {
+  return siteBadgeByItem.value.get(it.id) ?? null
+}
 // Rỗng khi đang lọc theo mã batch: nói rõ ô Batch ID khớp ĐÚNG mã, và cách lọc theo
 // id nội bộ — người quen gõ id (cột Batch từng in "#1909") khỏi tưởng batch trống.
 const emptyText = computed(() => {
@@ -380,12 +407,11 @@ const emptyText = computed(() => {
 // đơn): tick một sản phẩm của đơn 3 sản phẩm là xoá cả 3. Vì vậy thanh thao tác
 // đếm cả hai con số. Chỉ chọn trong trang đang xem — đổi trang/bộ lọc/sắp xếp là
 // bỏ chọn, để không bao giờ xoá thứ không nhìn thấy.
-const auth = useAuthStore()
 
 // Nơi sản xuất của từng batch ở cột Batch (anh Kiên 08/12): tài khoản bị giới hạn nơi
 // thấy "Xưởng BG" ở batch không phải việc của họ (không mở được — API trả 404, nên
 // không làm link); tài khoản không giới hạn thấy nhãn nơi khi batch không ở BG.
-const viewerSite = computed(() => auth.user?.production_site || '')
+// (viewerSite khai ở trên, cạnh bộ lọc.)
 function batchSiteBadge(b: ItemBatch) {
   return partSiteBadge(b.site, viewerSite.value)
 }
@@ -583,6 +609,13 @@ async function exportItems() {
             @keyup.enter="applyFilters"
           />
         </div>
+        <!-- Nơi SX của ĐƠN suy từ batch (BG gồm đơn chưa vào batch); "Tách 2 nơi" ra đủ
+             mọi sản phẩm của đơn còn phần ở cả BG lẫn HN. Tài khoản bị giới hạn nơi không
+             có ô này (API đã ép), như màn Batch. -->
+        <div v-if="!viewerSite">
+          <label class="label">Nơi SX</label>
+          <UiSelect v-model="filters.production_site" :options="siteFilterOptions" aria-label="Nơi sản xuất" />
+        </div>
         <div>
           <label class="label">Từ ngày</label>
           <!-- Hai đầu khoá lẫn nhau: không chọn được khoảng ngược. -->
@@ -710,9 +743,19 @@ async function exportItems() {
                 </td>
                 <td class="table-td font-semibold tabular-nums text-foreground">{{ rowNumber(idx) }}</td>
                 <td class="table-td font-medium text-foreground">
-                  <!-- Huy hiệu (Làm lại / Trùng) được xuống dòng dưới mã, không đẩy rộng cột. -->
+                  <!-- Huy hiệu (Nơi SX / Làm lại / Trùng) được xuống dòng dưới mã, không đẩy rộng cột. -->
                   <div class="max-w-[9rem] whitespace-normal">
                   {{ it.internal_code }}
+                  <!-- Nơi SX của ĐƠN: BG xám, HN hồng như màn Batch; đơn tách 2 nơi "BG + HN"
+                       viền cảnh báo + icon (không chỉ dựa vào màu). -->
+                  <span
+                    v-if="rowSiteBadge(it)"
+                    class="ml-1.5 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 align-middle text-[10px] font-semibold"
+                    :class="rowSiteBadge(it)!.classes"
+                    :title="rowSiteBadge(it)!.title"
+                  >
+                    <UiIcon v-if="rowSiteBadge(it)!.split" name="alert" :size="10" />{{ rowSiteBadge(it)!.text }}
+                  </span>
                   <!-- Sản phẩm từng QC không đạt: nói ngay đang ở lần sản xuất thứ mấy,
                        để không ai tưởng đơn "biến mất" khi nó rời batch cũ. -->
                   <span

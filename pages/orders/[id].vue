@@ -23,7 +23,7 @@ import {
   orderInternalStatus,
 } from '~/utils/enums'
 import { batchRefLabel } from '~/utils/item'
-import { partSiteBadge } from '~/utils/productionSite'
+import { orderSiteBadge, partSiteBadge } from '~/utils/productionSite'
 
 const route = useRoute()
 const id = route.params.id as string
@@ -32,13 +32,16 @@ const toast = useToastStore()
 
 // Nơi sản xuất của từng phần batch (anh Kiên 08/12): tài khoản bị giới hạn nơi thấy
 // nhãn "Xưởng BG" ở phần không phải việc của họ (và không mở được batch đó — API
-// trả 404); tài khoản không giới hạn thấy nhãn nơi khi phần không ở BG.
+// trả 404). Từ 09/12 (Nghĩa #12870 "BG vẫn phải hiện") mọi phần đều có nhãn nơi,
+// kể cả BG / nơi của chính mình.
 const viewerSite = computed(() => auth.user?.production_site || '')
 function siteBadge(b: BatchItemRef) {
-  return partSiteBadge(b.batch?.production_site, viewerSite.value)
+  return partSiteBadge(b.batch?.production_site, viewerSite.value, { always: true })
 }
 
 const { data: order, loading, error, reload } = useApiResource<Order>(() => ordersApi.get(id))
+// Nơi SX của cả đơn cạnh mã đơn (BG / HN / "BG + HN" khi tách 2 nơi) — API luôn trả ở chi tiết.
+const orderSite = computed(() => orderSiteBadge(order.value))
 
 // Giờ hoàn thành từng khâu + người làm (GET /orders/:id/timeline). Chỉ là phần
 // trang trí dưới thanh bước: lỗi hay chưa tải xong thì thanh bước vẫn hiện như cũ.
@@ -435,7 +438,17 @@ async function syncTracking() {
         <div class="card mb-5 p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 class="text-xl font-semibold text-foreground">{{ order.internal_code }}</h1>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-xl font-semibold text-foreground">{{ order.internal_code }}</h1>
+                <span
+                  v-if="orderSite"
+                  class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold"
+                  :class="orderSite.classes"
+                  :title="orderSite.title"
+                >
+                  <UiIcon v-if="orderSite.split" name="alert" :size="12" />{{ orderSite.text }}
+                </span>
+              </div>
               <p class="mt-1 text-sm text-muted-foreground">
                 Mã đơn shop: <span class="font-medium text-foreground">{{ order.store_order_id }}</span>
                 <WarrantyBadge :seq="order.warranty_seq" class="ml-1.5" />

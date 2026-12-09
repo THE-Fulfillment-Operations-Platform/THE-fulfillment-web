@@ -3,7 +3,7 @@
 // (id nội bộ 1909 viết thành "#1909" trông y mã #101909 — một batch khác hẳn).
 import type { OrderItem } from '../types'
 import { batchRefCode, batchRefLabel, itemBatches, itemBatchesText, itemBatchFilterParams } from '../utils/item'
-import { partSiteBadge } from '../utils/productionSite'
+import { ORDER_SITE_SPLIT, orderSiteBadge, orderSiteFilterOptions, partSiteBadge } from '../utils/productionSite'
 
 let failures = 0
 let passed = 0
@@ -92,6 +92,26 @@ eq('HN thấy phần HN', partSiteBadge('HN', 'HN'), null)
 eq('admin thấy phần HN', partSiteBadge('HN', '') && [partSiteBadge('HN', '')!.text, partSiteBadge('HN', '')!.foreign], ['Hà Nội', false])
 eq('admin thấy phần BG', partSiteBadge('BG', ''), null)
 eq('thiếu nơi → không đoán', [partSiteBadge(undefined, 'HN'), partSiteBadge('', '')], [null, null])
+// Chi tiết đơn (Nghĩa 09/12, #12870 "BG vẫn phải hiện"): always = phần nào cũng có nhãn.
+const pick = (b: ReturnType<typeof partSiteBadge>) => b && [b.text, b.foreign]
+eq('always: admin thấy phần BG', pick(partSiteBadge('BG', '', { always: true })), ['Bắc Giang', false])
+eq('always: admin thấy phần HN', pick(partSiteBadge('HN', '', { always: true })), ['Hà Nội', false])
+eq('always: HN thấy phần HN của mình', pick(partSiteBadge('HN', 'HN', { always: true })), ['Hà Nội', false])
+eq('always: HN thấy phần BG vẫn là nơi khác', pick(partSiteBadge('BG', 'HN', { always: true })), ['Xưởng BG', true])
+eq('always: thiếu nơi → không đoán', partSiteBadge(undefined, '', { always: true }), null)
+
+// ---- Nơi sản xuất của ĐƠN cạnh mã đơn (Nghĩa 09/12, #12870) ----
+const ob = (o: Parameters<typeof orderSiteBadge>[0]) => {
+  const b = orderSiteBadge(o)
+  return b && [b.text, b.split, b.classes.includes('fuchsia'), b.classes.includes('border')]
+}
+eq('đơn BG: nhãn xám "BG"', ob({ production_site: 'BG', production_sites: ['BG'] }), ['BG', false, false, false])
+eq('đơn HN: nhãn hồng "HN"', ob({ production_site: 'HN', production_sites: ['HN'] }), ['HN', false, true, false])
+eq('đơn tách: "BG + HN" có viền + icon', ob({ production_site: ORDER_SITE_SPLIT, production_sites: ['BG', 'HN'] }), ['BG + HN', true, false, true])
+eq('đơn tách thiếu danh sách nơi vẫn ghi đủ', ob({ production_site: ORDER_SITE_SPLIT }), ['BG + HN', true, false, true])
+eq('đơn chưa vào batch: "BG", title nói rõ', [orderSiteBadge({ production_site: 'BG' })?.text, orderSiteBadge({ production_site: 'BG' })?.title], ['BG', 'Chưa vào batch nào — tính là Bắc Giang'])
+eq('API chưa trả nơi → không nhãn', [orderSiteBadge({}), orderSiteBadge(undefined), orderSiteBadge(null)], [null, null, null])
+eq('ô lọc Nơi SX', orderSiteFilterOptions().map((o) => o.value), ['', 'BG', 'HN', 'SPLIT'])
 
 console.log(failures ? `${failures} phép thử HỎNG, ${passed} đạt` : `Tất cả ${passed} phép thử đạt`)
 process.exit(failures ? 1 : 0)
