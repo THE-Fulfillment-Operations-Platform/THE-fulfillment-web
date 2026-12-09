@@ -21,7 +21,9 @@ const CODES_WITH_BETTER_VI = new Set(['NETWORK', 'NO_CLIENT', 'UNAUTHORIZED', 'F
 
 // Mã lỗi mà `details` là dữ liệu cho một UI riêng (vd. bảng từng link design
 // hỏng), không phải câu chữ: nối nó vào toast chỉ ra một mớ JSON dài.
-const CODES_WITH_STRUCTURED_DETAILS = new Set(['DESIGN_DOWNLOAD_FAILED', 'SKU_MATERIAL_CHANGE_CONFIRM'])
+// INVALID_PRODUCTION_SITE (ô lọc Nơi SX nhận giá trị lạ, 400): câu của máy chủ đã
+// nêu giá trị gửi lên và các giá trị hợp lệ; details chỉ là bản máy đọc của chúng.
+const CODES_WITH_STRUCTURED_DETAILS = new Set(['DESIGN_DOWNLOAD_FAILED', 'SKU_MATERIAL_CHANGE_CONFIRM', 'INVALID_PRODUCTION_SITE'])
 
 // Vietnamese messages for error codes the app / backend commonly returns.
 const VI_BY_CODE: Record<string, string> = {

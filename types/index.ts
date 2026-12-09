@@ -393,6 +393,13 @@ export interface Order {
   // Computed by list endpoints: true when this StoreOrderID is shared by more than
   // one order for the same seller (a repeated store order id, not just many items).
   store_order_dup?: boolean
+  // Nơi sản xuất của ĐƠN (Nghĩa 09/12, #12870), API suy từ batch đang giữ các phần
+  // còn sống: 'BG' (gồm đơn không có phần nào đang ở batch) / 'HN' / 'SPLIT' (tách 2
+  // nơi), và production_sites = chính các nơi đó (xếp tăng, rỗng = không phần nào
+  // đang ở batch: chưa vào batch, hoặc phần / dòng đã huỷ). Chi tiết
+  // đơn luôn có; danh sách chỉ khi gọi kèm with_site — utils/productionSite orderSiteBadge.
+  production_site?: string
+  production_sites?: string[]
   // "STT trong ngày": stable per-day order number assigned at creation (business tz).
   order_date?: string
   daily_seq?: number

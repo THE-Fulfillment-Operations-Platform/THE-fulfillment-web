@@ -17,6 +17,12 @@ export interface ItemListParams extends ListParams {
   files?: 'ready' | 'missing'
   // Xin trả kèm cờ production_files_ready trên từng dòng (một câu lệnh nữa tới DB).
   with_files?: boolean
+  // Ô "Nơi SX": nơi của ĐƠN cha suy từ batch — 'BG' (gồm đơn không phần nào ở batch), 'HN',
+  // 'SPLIT' = đơn tách 2 nơi (ra đủ mọi sản phẩm của đơn đó). AND với giới hạn nơi
+  // của tài khoản, không nới được. Cũng áp cho hai nút xuất Excel.
+  production_site?: string
+  // Xin trả kèm order.production_site(s) cho nhãn nơi cạnh mã (một câu lệnh gộp nữa).
+  with_site?: boolean
   // Lọc bảo hành: eligible = có thể bảo hành, child = đơn bảo hành (-BH1…), root = đơn đã từng bảo hành.
   warranty?: 'eligible' | 'child' | 'root'
   // Đơn đã (yes) / chưa (no) up label ngoài — link label của file import.
