@@ -394,8 +394,9 @@ export interface Order {
   // one order for the same seller (a repeated store order id, not just many items).
   store_order_dup?: boolean
   // Nơi sản xuất của ĐƠN (Nghĩa 09/12, #12870), API suy từ batch đang giữ các phần
-  // còn sống: 'BG' (gồm đơn chưa vào batch nào) / 'HN' / 'SPLIT' (tách 2 nơi), và
-  // production_sites = chính các nơi đó (xếp tăng, rỗng = chưa vào batch). Chi tiết
+  // còn sống: 'BG' (gồm đơn không có phần nào đang ở batch) / 'HN' / 'SPLIT' (tách 2
+  // nơi), và production_sites = chính các nơi đó (xếp tăng, rỗng = không phần nào
+  // đang ở batch: chưa vào batch, hoặc phần / dòng đã huỷ). Chi tiết
   // đơn luôn có; danh sách chỉ khi gọi kèm with_site — utils/productionSite orderSiteBadge.
   production_site?: string
   production_sites?: string[]

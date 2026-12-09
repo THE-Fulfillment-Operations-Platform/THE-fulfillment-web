@@ -4,6 +4,7 @@
 import type { OrderItem } from '../types'
 import { batchRefCode, batchRefLabel, itemBatches, itemBatchesText, itemBatchFilterParams } from '../utils/item'
 import { ORDER_SITE_SPLIT, orderSiteBadge, orderSiteFilterOptions, partSiteBadge } from '../utils/productionSite'
+import { ApiError, errorMessage } from '../utils/api-error'
 
 let failures = 0
 let passed = 0
@@ -109,9 +110,19 @@ eq('đơn BG: nhãn xám "BG"', ob({ production_site: 'BG', production_sites: ['
 eq('đơn HN: nhãn hồng "HN"', ob({ production_site: 'HN', production_sites: ['HN'] }), ['HN', false, true, false])
 eq('đơn tách: "BG + HN" có viền + icon', ob({ production_site: ORDER_SITE_SPLIT, production_sites: ['BG', 'HN'] }), ['BG + HN', true, false, true])
 eq('đơn tách thiếu danh sách nơi vẫn ghi đủ', ob({ production_site: ORDER_SITE_SPLIT }), ['BG + HN', true, false, true])
-eq('đơn chưa vào batch: "BG", title nói rõ', [orderSiteBadge({ production_site: 'BG' })?.text, orderSiteBadge({ production_site: 'BG' })?.title], ['BG', 'Chưa vào batch nào — tính là Bắc Giang'])
+// Rỗng = chưa vào batch, HOẶC mọi phần đã huỷ ở QC / mọi dòng đã huỷ: câu đúng cho cả ba.
+eq('đơn không phần nào ở batch: "BG", title nói rõ', [orderSiteBadge({ production_site: 'BG', production_sites: [] })?.text, orderSiteBadge({ production_site: 'BG' })?.title], ['BG', 'Không có phần nào đang ở batch — tính là Bắc Giang'])
 eq('API chưa trả nơi → không nhãn', [orderSiteBadge({}), orderSiteBadge(undefined), orderSiteBadge(null)], [null, null, null])
 eq('ô lọc Nơi SX', orderSiteFilterOptions().map((o) => o.value), ['', 'BG', 'HN', 'SPLIT'])
+
+// Ô lọc Nơi SX giá trị lạ → API 400 INVALID_PRODUCTION_SITE: web hiện đúng câu của máy
+// chủ, không nối details (bản máy đọc) thành JSON; mã lạ vẫn hiện câu máy chủ; không
+// có envelope thì mới ra câu theo status.
+const badSite = new ApiError('Nơi SX không hợp lệ: HP (hợp lệ: BG, HN, SPLIT)', 'INVALID_PRODUCTION_SITE', 400,
+  { production_site: 'HP', allowed: ['BG', 'HN', 'SPLIT'] })
+eq('INVALID_PRODUCTION_SITE: đúng câu máy chủ', errorMessage(badSite), 'Nơi SX không hợp lệ: HP (hợp lệ: BG, HN, SPLIT)')
+eq('mã lạ: vẫn hiện câu máy chủ', errorMessage(new ApiError('Câu riêng của máy chủ', 'SOME_NEW_CODE', 409)), 'Câu riêng của máy chủ')
+eq('không envelope: câu theo status', errorMessage(new ApiError('', 'HTTP_502', 502)), 'Máy chủ đang bận hoặc khởi động lại (502). Thử lại sau ít phút.')
 
 console.log(failures ? `${failures} phép thử HỎNG, ${passed} đạt` : `Tất cả ${passed} phép thử đạt`)
 process.exit(failures ? 1 : 0)

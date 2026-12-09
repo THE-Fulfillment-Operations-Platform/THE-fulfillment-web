@@ -71,7 +71,7 @@ const filters = reactive({
   label: '',
   // Đơn vị gửi: '' = tất cả, id đơn vị, 'unknown' = chưa rõ (anh Kiên 30/11).
   channel: '',
-  // Nơi SX của ĐƠN (Nghĩa 09/12, #12870): '' = tất cả, BG (gồm đơn chưa vào batch),
+  // Nơi SX của ĐƠN (Nghĩa 09/12, #12870): '' = tất cả, BG (gồm đơn không phần nào ở batch),
   // HN, SPLIT = tách 2 nơi. Ẩn với tài khoản bị giới hạn nơi (xem siteFilterParam).
   production_site: '',
   // Ô Batch ID: MÃ batch như màn Batch hiện (#102909 / 102909), hoặc gõ rõ
@@ -609,7 +609,7 @@ async function exportItems() {
             @keyup.enter="applyFilters"
           />
         </div>
-        <!-- Nơi SX của ĐƠN suy từ batch (BG gồm đơn chưa vào batch); "Tách 2 nơi" ra đủ
+        <!-- Nơi SX của ĐƠN suy từ batch (BG gồm đơn không phần nào ở batch); "Tách 2 nơi" ra đủ
              mọi sản phẩm của đơn còn phần ở cả BG lẫn HN. Tài khoản bị giới hạn nơi không
              có ô này (API đã ép), như màn Batch. -->
         <div v-if="!viewerSite">

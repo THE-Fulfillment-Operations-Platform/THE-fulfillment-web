@@ -48,7 +48,8 @@ export function productionSiteFilterOptions(): { value: string; label: string }[
 // ---- Nơi sản xuất của ĐƠN (Nghĩa 09/12, #12870: "BG vẫn phải hiện") -----------
 // Đơn không lưu nơi: API suy từ batch đang giữ các phần CÒN SỐNG của đơn (dòng chưa
 // huỷ, phần chưa huỷ ở QC, batch chưa xoá) — Order.production_site 'BG' / 'HN' /
-// 'SPLIT', đơn chưa vào batch nào tính là BG. Cùng định nghĩa với chặn xuất kho
+// 'SPLIT'; đơn không có phần nào đang ở batch (chưa vào batch, hoặc mọi phần / mọi
+// dòng đã huỷ) tính là BG. Cùng định nghĩa với chặn xuất kho
 // "đơn tách 2 nơi".
 
 /** Đơn còn phần sống ở từ hai nơi ("tách 2 nơi") — giá trị production_site của đơn. */
@@ -74,7 +75,7 @@ export interface OrderSiteBadge {
 
 /**
  * Nhãn nơi cạnh mã đơn (màn Đơn hàng / Sản phẩm, chi tiết đơn): mọi đơn đều có nhãn.
- *  - BG (gồm đơn chưa vào batch nào): xám, y màu cột Nơi SX màn Batch;
+ *  - BG (gồm đơn không có phần nào đang ở batch): xám, y màu cột Nơi SX màn Batch;
  *  - HN: hồng, y màn Batch;
  *  - tách 2 nơi: "BG + HN" (đúng các nơi API trả), viền cảnh báo + icon.
  * API chưa trả nơi (bản cũ, hoặc danh sách không xin with_site) → null, không đoán.
@@ -96,9 +97,11 @@ export function orderSiteBadge(
   }
   return {
     text: site,
+    // production_sites rỗng: chưa vào batch, hoặc mọi phần đã huỷ ở QC / mọi dòng đã
+    // huỷ — câu phải đúng cho cả ba, không nói "chưa vào batch".
     title: sites.length
       ? `Nơi sản xuất của đơn: ${productionSiteName(site)}`
-      : `Chưa vào batch nào — tính là ${productionSiteName(site)}`,
+      : `Không có phần nào đang ở batch — tính là ${productionSiteName(site)}`,
     classes: productionSiteBadgeClass(site),
     split: false,
   }
