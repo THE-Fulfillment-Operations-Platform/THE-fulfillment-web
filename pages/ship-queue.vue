@@ -8,7 +8,7 @@ import { useApiResource } from '~/composables/useApiResource'
 import { useSelection } from '~/composables/useSelection'
 import { useConfirm } from '~/composables/useConfirm'
 import { useToastStore } from '~/stores/toast'
-import { errorMessage } from '~/utils/api-error'
+import { ApiError, errorMessage } from '~/utils/api-error'
 import { formatDateTime } from '~/utils/format'
 import { useAuthStore } from '~/stores/auth'
 import ChannelBadge from '~/components/orders/ChannelBadge.vue'
@@ -465,7 +465,60 @@ function timeNow() {
 // (máy quét hay bắn đúp) — server cũng tự chặn gửi lại đơn đã gửi.
 const pending = ref<string[]>([])
 
+// Đơn đã xuất kho / đã gửi mà vẫn bị quét lại (API trả mã don_da_xuat, 16/12/2026
+// anh Kiên báo trùng nhiều): banner đỏ to + hai tiếng bíp trầm, để người đứng trạm
+// không bỏ sót như một toast trôi mất. Banner giữ tới lượt quét thành công kế tiếp
+// hoặc khi bấm đóng.
+interface AlreadyOutInfo {
+  internal_code?: string
+  handoff_code?: string
+  at?: string
+  by_name?: string
+  by_email?: string
+  note?: string
+}
+const dupAlert = ref<{ code: string; message: string; info: AlreadyOutInfo } | null>(null)
+
+let audioCtx: AudioContext | null = null
+function primeAudio() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    audioCtx ??= new Ctx()
+    if (audioCtx.state === 'suspended') void audioCtx.resume()
+  } catch {
+    audioCtx = null
+  }
+}
+function beepError() {
+  const ctx = audioCtx
+  if (!ctx) return
+  try {
+    for (const at of [0, 0.22, 0.44]) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'square'
+      osc.frequency.value = 330
+      const t0 = ctx.currentTime + at
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(t0)
+      osc.stop(t0 + 0.18)
+    }
+  } catch {
+    // Không phát được tiếng thì thôi — banner vẫn hiện.
+  }
+}
+onBeforeUnmount(() => {
+  void audioCtx?.close()
+  audioCtx = null
+})
+
 function submitScan() {
+  primeAudio()
   const value = code.value.trim()
   code.value = ''
   focusScan()
@@ -489,6 +542,7 @@ function runScan(value: string, scanOpts: ShipOptions) {
         // Đọc từ danh sách ĐANG HIỆN (trước reload): đơn quét xong có thể rời trang.
         ext_label: !!orders.value.find((o) => o.order_id === res?.order_id)?.external_label_url,
       })
+      dupAlert.value = null
       if (res?.exported) {
         const left = res.unfinished_items ?? 0
         const msg = `Đã xuất kho đơn ${res.internal_code ?? value}`
@@ -505,6 +559,10 @@ function runScan(value: string, scanOpts: ShipOptions) {
     })
     .catch((e) => {
       const reason = errorMessage(e)
+      if (e instanceof ApiError && e.code === 'don_da_xuat') {
+        dupAlert.value = { code: value, message: reason, info: (e.details ?? {}) as AlreadyOutInfo }
+        beepError()
+      }
       scanLog.value.unshift({
         key: ++logKey, code: value, ok: false, time: timeNow(), reason,
         qcBlocked: !!scanOpts.export_only && !scanOpts.force_unqc && /chưa QC đạt/.test(reason),
@@ -546,6 +604,20 @@ function runScan(value: string, scanOpts: ShipOptions) {
 
     <!-- Trạm quét -->
     <div v-if="scanMode" class="card mb-4 border-primary/40 p-4 ring-1 ring-primary/30">
+      <div
+        v-if="dupAlert"
+        role="alert"
+        class="mb-3 flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-600 px-4 py-3 text-white"
+      >
+        <UiIcon name="alert" :size="24" class="mt-0.5 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <p class="text-lg font-bold">ĐƠN {{ dupAlert.info.internal_code || dupAlert.code }} ĐÃ XUẤT RỒI — KHÔNG XUẤT LẠI</p>
+          <p class="text-sm">
+            Lần trước<template v-if="dupAlert.info.at"> lúc {{ formatDateTime(dupAlert.info.at) }}</template><template v-if="dupAlert.info.by_name || dupAlert.info.by_email"> bởi {{ dupAlert.info.by_name || dupAlert.info.by_email }}</template><template v-if="dupAlert.info.handoff_code"> ({{ dupAlert.info.handoff_code }})</template>. Để kiện này riêng ra, kiểm lại.
+          </p>
+        </div>
+        <button type="button" class="rounded px-2 py-1 text-sm font-medium hover:bg-white/20" @click="dupAlert = null; focusScan()">Đóng</button>
+      </div>
       <!-- Kiểu quét: XK (chỉ đếm hàng ra khỏi kho) hoặc gửi THE (tạo đơn THE). -->
       <div class="mb-3 inline-flex rounded-lg border border-border p-0.5 text-sm" role="tablist" aria-label="Kiểu quét">
         <button
