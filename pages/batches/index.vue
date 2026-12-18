@@ -184,19 +184,38 @@ const rows = computed(() => {
 
 const overdueOnPage = computed(() => (data.value ?? []).filter(isBatchOverdue).length)
 
-// ---- Chuyển nơi sản xuất hàng loạt (admin) ----------------------------------------
+// ---- Thao tác theo lô: xuất Excel, xoá, chuyển nơi SX -----------------------------
 // Tick giữ qua các trang (thanh trên bảng ghi tổng số đã chọn); đổi bộ lọc thì bỏ
-// chọn, kẻo chuyển cả batch đã khuất khỏi danh sách đang xem.
-const siteSel = useSelection(() => rows.value)
+// chọn, kẻo thao tác cả batch đã khuất khỏi danh sách đang xem. Ai xem được màn
+// này đều xuất Excel được (cùng quyền xuất một batch); xoá cần quyền Thao tác
+// batch (như xoá một batch); chuyển nơi SX chỉ admin.
+const sel = useSelection(() => rows.value)
 const siteDialogOpen = ref(false)
+const bulkDeleteOpen = ref(false)
+const exportingDetail = ref(false)
 function onSiteMoved() {
-  siteSel.clear()
+  sel.clear()
   reload()
+}
+function onBulkDeleted() {
+  sel.clear()
+  reload()
+}
+async function exportSelectedDetail() {
+  if (exportingDetail.value || !sel.count.value) return
+  exportingDetail.value = true
+  try {
+    await batchesApi.exportDetailXlsx(sel.selectedIds.value)
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    exportingDetail.value = false
+  }
 }
 
 function applyFilters() {
   filters.page = 1
-  siteSel.clear()
+  sel.clear()
   reload()
 }
 
@@ -342,10 +361,27 @@ async function autoCreateBatches() {
     </div>
 
     <div class="card overflow-hidden">
-      <!-- Chuyển nơi sản xuất: trượt xuống khi có batch được tick (chỉ admin). -->
-      <UiBulkBar v-if="canMoveSite" :count="siteSel.count.value" noun="batch" @clear="siteSel.clear()">
-        <button class="btn-primary" title="Chuyển các batch đã chọn sang Bắc Giang / Hà Nội" @click="siteDialogOpen = true">
-          <UiIcon name="layers" :size="16" /> Chuyển nơi SX ({{ siteSel.count.value }})
+      <!-- Thao tác theo lô: trượt xuống khi có batch được tick. -->
+      <UiBulkBar :count="sel.count.value" noun="batch" @clear="sel.clear()">
+        <button
+          class="btn-secondary"
+          :disabled="exportingDetail"
+          title="Xuất 1 file Excel: sheet Tổng hợp + mỗi batch một sheet"
+          @click="exportSelectedDetail"
+        >
+          <UiSpinner v-if="exportingDetail" :size="16" />
+          <UiIcon v-else name="download" :size="16" /> Xuất Excel ({{ sel.count.value }})
+        </button>
+        <button
+          v-if="canDesignOps"
+          class="btn-danger"
+          title="Xoá các batch đang chờ / tạo nhầm — batch đã có file hoặc đã sản xuất bị chặn"
+          @click="bulkDeleteOpen = true"
+        >
+          <UiIcon name="trash" :size="16" /> Xoá ({{ sel.count.value }})
+        </button>
+        <button v-if="canMoveSite" class="btn-primary" title="Chuyển các batch đã chọn sang Bắc Giang / Hà Nội" @click="siteDialogOpen = true">
+          <UiIcon name="layers" :size="16" /> Chuyển nơi SX ({{ sel.count.value }})
         </button>
       </UiBulkBar>
       <UiStateBlock
@@ -363,15 +399,15 @@ async function autoCreateBatches() {
           <table class="min-w-full divide-y divide-border">
             <thead class="bg-muted">
               <tr>
-                <th v-if="canMoveSite" class="table-th w-8">
+                <th class="table-th w-8">
                   <input
                     type="checkbox"
                     class="h-4 w-4 cursor-pointer rounded border-border accent-primary"
-                    :checked="siteSel.allSelected.value"
-                    :indeterminate.prop="siteSel.someSelected.value"
-                    title="Chọn tất cả batch đang hiện để chuyển nơi sản xuất"
+                    :checked="sel.allSelected.value"
+                    :indeterminate.prop="sel.someSelected.value"
+                    title="Chọn tất cả batch đang hiện"
                     aria-label="Chọn tất cả batch đang hiện"
-                    @change="siteSel.toggleAll()"
+                    @change="sel.toggleAll()"
                   />
                 </th>
                 <th class="table-th">Batch</th>
@@ -396,15 +432,15 @@ async function autoCreateBatches() {
                 class="hover:bg-muted"
                 :class="{ 'bg-rose-50/40 dark:bg-rose-500/5': isBatchOverdue(b) }"
               >
-                <td v-if="canMoveSite" class="table-td w-8">
+                <td class="table-td w-8">
                   <!-- Ô tick bọc trong label cho dễ bấm; bấm vào đây không mở chi tiết (useRowLink bỏ qua label/input). -->
                   <label class="-m-2 inline-flex cursor-pointer p-2">
                     <input
                       type="checkbox"
                       class="h-4 w-4 cursor-pointer rounded border-border accent-primary"
-                      :checked="siteSel.isSelected(b.id)"
+                      :checked="sel.isSelected(b.id)"
                       :aria-label="`Chọn batch ${b.code}`"
-                      @change="siteSel.toggle(b.id)"
+                      @change="sel.toggle(b.id)"
                     />
                   </label>
                 </td>
@@ -563,11 +599,17 @@ async function autoCreateBatches() {
     </UiModal>
 
     <BatchesLinkImportDialog v-model="linkImportOpen" @done="reload" />
+    <BatchesBulkDeleteDialog
+      v-if="canDesignOps"
+      v-model="bulkDeleteOpen"
+      :batch-ids="sel.selectedIds.value"
+      @done="onBulkDeleted"
+    />
     <BatchesProductionSiteDialog
       v-if="canMoveSite"
       v-model="siteDialogOpen"
-      :batch-ids="siteSel.selectedIds.value"
-      :subject="`${siteSel.count.value} batch`"
+      :batch-ids="sel.selectedIds.value"
+      :subject="`${sel.count.value} batch`"
       @done="onSiteMoved"
     />
   </div>

@@ -5,8 +5,9 @@
 //  2. Đối chiếu (preview): backend so từng dòng theo BATCH ID bất biến — không
 //     theo vị trí dòng — và KHÔNG ghi gì cho tới khi bấm xác nhận.
 //  3. Kết quả: batch nào đã được cập nhật.
-// Nguyên tắc an toàn: chỉ cần MỘT dòng lỗi là cả file không được nhập
-// (can_commit = false) — hệ thống không bao giờ nhập một nửa file.
+// Dòng lỗi (mã không có, link sai, trùng mã trong file…) bị BỎ QUA, không chặn
+// cả file (anh Kiên 18/12): xác nhận chỉ gửi các dòng hợp lệ, backend ghi chúng
+// trong MỘT transaction và kiểm lại từng dòng dưới khoá.
 import { batchesApi } from '~/services/api'
 import type {
   BatchLinkImportCommitResult,
@@ -30,6 +31,7 @@ const open = computed({
 const file = ref<File | null>(null)
 const dragging = ref(false)
 const downloadingTemplate = ref(false)
+const downloadingSample = ref(false)
 const previewing = ref(false)
 const preview = ref<BatchLinkImportPreview | null>(null)
 const previewError = ref<string | null>(null)
@@ -87,6 +89,17 @@ async function downloadTemplate() {
   }
 }
 
+async function downloadSample() {
+  downloadingSample.value = true
+  try {
+    await batchesApi.downloadLinkSample()
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    downloadingSample.value = false
+  }
+}
+
 async function runPreview() {
   if (!file.value) {
     toast.error('Chưa chọn file Excel/CSV')
@@ -113,7 +126,10 @@ const s = computed(() => preview.value?.summary)
 const rows = computed<BatchLinkImportPreviewRow[]>(() => preview.value?.rows ?? [])
 const errorRows = computed(() => rows.value.filter((r) => r.severity === 'ERROR'))
 const replaceRows = computed(() => rows.value.filter((r) => r.action === 'REPLACE'))
-const applicableRows = computed(() => rows.value.filter((r) => r.severity !== 'ERROR'))
+// Dòng sẽ gửi đi: bỏ dòng lỗi; dòng THAY link cũ chỉ gửi khi đã tick cho phép.
+const applicableRows = computed(() =>
+  rows.value.filter((r) => r.severity !== 'ERROR' && (r.action !== 'REPLACE' || includeReplace.value)),
+)
 
 // Số batch sẽ thực sự đổi dữ liệu (dòng UNCHANGED vẫn gửi lên nhưng backend
 // tự no-op, nên không đếm vào đây).
@@ -121,15 +137,14 @@ const commitCount = computed(
   () => (s.value?.assign ?? 0) + (includeReplace.value ? (s.value?.replace ?? 0) : 0),
 )
 const hasReplace = computed(() => (s.value?.replace ?? 0) > 0)
-const reasonMissing = computed(() => hasReplace.value && !replaceReason.value.trim())
-// Backend là all-or-nothing: một dòng REPLACE không kèm lý do sẽ huỷ CẢ lần
-// nhập, nên nút chỉ mở khi người dùng đã tick cho phép thay và nhập lý do.
+const reasonMissing = computed(() => includeReplace.value && !replaceReason.value.trim())
+// Thay link cũ cần lý do (backend từ chối nếu thiếu); không tick thì dòng thay bị bỏ qua.
 const commitBlocked = computed(
   () =>
     committing.value ||
     !preview.value?.can_commit ||
-    applicableRows.value.length === 0 ||
-    (hasReplace.value && (!includeReplace.value || reasonMissing.value)),
+    commitCount.value === 0 ||
+    reasonMissing.value,
 )
 
 const ISSUE_LABEL: Record<BatchLinkImportIssueCode, string> = {
@@ -164,7 +179,7 @@ async function commit() {
   try {
     const { data } = await batchesApi.commitLinkImport({
       source_filename: file.value?.name ?? 'batch-production-links.xlsx',
-      reason: hasReplace.value ? replaceReason.value.trim() : undefined,
+      reason: includeReplace.value ? replaceReason.value.trim() : undefined,
       // Gửi cả dòng UNCHANGED — backend tự bỏ qua, không tạo lịch sử giả.
       // expected_* là link đã THẤY lúc đối chiếu: backend so lại dưới khoá,
       // lệch là huỷ cả lần nhập thay vì ghi đè thứ người khác vừa gắn.
@@ -239,15 +254,26 @@ async function commit() {
         </label>
 
         <div class="flex items-center justify-between">
-          <button
-            class="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
-            :disabled="downloadingTemplate"
-            @click="downloadTemplate"
-          >
-            <UiSpinner v-if="downloadingTemplate" :size="12" />
-            <UiIcon v-else name="download" :size="14" />
-            Tải Excel danh sách batch (.xlsx)
-          </button>
+          <div class="flex flex-col items-start gap-1">
+            <button
+              class="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+              :disabled="downloadingSample"
+              @click="downloadSample"
+            >
+              <UiSpinner v-if="downloadingSample" :size="12" />
+              <UiIcon v-else name="download" :size="14" />
+              Tải file mẫu 2 cột (Mã batch | Link)
+            </button>
+            <button
+              class="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+              :disabled="downloadingTemplate"
+              @click="downloadTemplate"
+            >
+              <UiSpinner v-if="downloadingTemplate" :size="12" />
+              <UiIcon v-else name="download" :size="14" />
+              Tải Excel danh sách batch (.xlsx)
+            </button>
+          </div>
           <button class="btn-primary" :disabled="previewing || !file" @click="runPreview">
             <UiSpinner v-if="previewing" :size="14" />
             {{ previewing ? 'Đang đối chiếu…' : 'Đối chiếu' }}
@@ -270,10 +296,10 @@ async function commit() {
         >
           <UiIcon name="alert" :size="16" class="mt-0.5 shrink-0" />
           <div>
-            <p class="font-semibold">File có {{ s?.errors }} dòng lỗi — chưa nhập được</p>
+            <p class="font-semibold">File có {{ s?.errors }} dòng lỗi — các dòng này sẽ bị bỏ qua</p>
             <p class="text-xs opacity-90">
-              Để an toàn, hệ thống <span class="font-semibold">không cập nhật một nửa file</span>:
-              sửa các dòng lỗi bên dưới rồi tải file lên lại.
+              Bấm xác nhận chỉ ghi <span class="font-semibold">các dòng hợp lệ</span>. Muốn gắn cả
+              các dòng lỗi thì sửa file rồi tải lên lại.
             </p>
           </div>
         </div>
@@ -436,7 +462,7 @@ async function commit() {
                 Cho phép THAY bộ file của {{ replaceRows.length }} batch đã có link.
               </span>
               File in/cắt hiện tại của các batch này sẽ bị thay bằng link trong Excel. Không tick thì
-              cả lần nhập không chạy được (hệ thống không nhập một nửa file).
+              các dòng này bị bỏ qua, batch giữ link cũ.
             </span>
           </label>
           <div v-if="includeReplace" class="border-t border-amber-200/60 px-3 py-2 dark:border-amber-500/25">
@@ -502,9 +528,7 @@ async function commit() {
         v-if="preview && !result"
         class="btn-primary"
         :disabled="commitBlocked"
-        :title="commitBlocked && hasReplace && !includeReplace
-          ? 'File có dòng thay link — tick cho phép thay và nhập lý do trước'
-          : ''"
+        :title="reasonMissing ? 'Nhập lý do thay link trước' : ''"
         @click="commit"
       >
         <UiSpinner v-if="committing" :size="16" />

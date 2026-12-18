@@ -212,6 +212,21 @@ export interface CreateBatchInput {
   production_site?: string
 }
 
+// ---- Thao tác theo lô (anh Kiên 18/12) ----
+export interface BulkDeleteBatchRow {
+  batch_id: number
+  batch_code: string
+  reason?: string
+}
+export interface BulkDeleteBatchesPreview {
+  deletable: BulkDeleteBatchRow[] | null
+  blocked: BulkDeleteBatchRow[] | null
+}
+export interface BulkDeleteBatchesResult {
+  deleted: number
+  deleted_codes: string[] | null
+}
+
 export const batchesApi = {
   list: (params?: BatchListParams) => apiGet<Batch[]>('/api/batches', params),
   // Số batch mỗi chặng dưới cùng bộ lọc (ô Trạng thái + dòng tách ở đầu cột).
@@ -262,13 +277,26 @@ export const batchesApi = {
   // + mã batch + link hiện tại). Designer điền Link in/Link cắt rồi upload lại.
   downloadLinksExport: () =>
     apiDownload('/api/batches/links/export.xlsx', 'batch-production-links.xlsx'),
+  // File mẫu 2 cột "Mã batch | Link" cho xưởng tự điền.
+  downloadLinkSample: () => apiDownload('/api/batches/links/sample.xlsx', 'mau-gan-link-batch.xlsx'),
+  // Xuất nhiều batch vào MỘT file: sheet "Tổng hợp" + mỗi batch một sheet.
+  exportDetailXlsx: (ids: number[]) =>
+    apiDownload(
+      `/api/batches/export-detail.xlsx?ids=${ids.join(',')}`,
+      ids.length === 1 ? `batch-${ids[0]}.xlsx` : `batches-${ids.length}.xlsx`,
+    ),
+  // Xoá nhiều batch: xem trước (không ghi) rồi xoá trong một transaction.
+  previewBulkDelete: (batchIds: number[]) =>
+    apiPost<BulkDeleteBatchesPreview>('/api/batches/bulk-delete/preview', { batch_ids: batchIds }),
+  bulkDelete: (batchIds: number[]) =>
+    apiPost<BulkDeleteBatchesResult>('/api/batches/bulk-delete', { batch_ids: batchIds }),
   /** Preview import link: backend đối chiếu theo Batch ID, KHÔNG ghi gì. */
   previewLinkImport: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
     return apiPost<BatchLinkImportPreview>('/api/batches/links/import/preview', fd)
   },
-  /** Commit import link: MỘT transaction cho cả file — lỗi bất kỳ huỷ toàn bộ. */
+  /** Commit import link: MỘT transaction cho các dòng hợp lệ gửi lên — một dòng không còn hợp lệ thì huỷ cả lần ghi. */
   commitLinkImport: (body: BatchLinkImportCommitInput) =>
     apiPost<BatchLinkImportCommitResult>('/api/batches/links/import/commit', body),
   // Download the legacy-compatible production template as a real .xlsx workbook
