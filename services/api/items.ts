@@ -58,8 +58,6 @@ export interface ItemListParams extends ListParams {
   // handedOverParams. Ô "Đã xuất kho" ở Tổng quan (anh Kiên 02/12).
   handed_over_from?: string
   handed_over_to?: string
-  // overdue = đơn trễ thời gian SX chưa xuất kho; due_soon = đang ở ngày cuối.
-  overdue?: 'overdue' | 'due_soon'
   sort?: string // sku | created_at | quantity | stt | internal_code
   order?: 'asc' | 'desc'
 }
