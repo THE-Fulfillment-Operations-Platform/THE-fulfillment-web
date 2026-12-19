@@ -168,6 +168,8 @@ export interface BatchListParams extends ListParams {
   handed_over_to?: string
   // oldest = cũ nhất trước (cột còn việc của Bảng sản xuất); mặc định mới nhất trước.
   sort?: 'newest' | 'oldest'
+  // 1 = chỉ batch trễ: giữ sản phẩm của đơn quá thời gian SX mà chưa xuất kho (đếm ở server).
+  overdue?: 1
   // Nơi sản xuất "BG" / "HN" (utils/productionSite.ts). Tài khoản bị giới hạn nơi thì
   // API tự ép về nơi của họ, tham số này không nới ra được.
   production_site?: string

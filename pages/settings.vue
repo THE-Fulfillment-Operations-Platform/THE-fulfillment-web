@@ -5,6 +5,7 @@ import { useToastStore } from '~/stores/toast'
 import { useAuthStore } from '~/stores/auth'
 import TheConnectionCard from '~/components/settings/TheConnectionCard.vue'
 import ShippingChannelsCard from '~/components/settings/ShippingChannelsCard.vue'
+import ProductionDeadlineCard from '~/components/settings/ProductionDeadlineCard.vue'
 
 // System settings:
 //   - "Đơn vị gửi" (THE, GKE…): ai có quyền Master Data — Xem thì thấy, Thao tác
@@ -70,11 +71,13 @@ async function confirmReset() {
   <div>
     <PageHeader title="Cài đặt hệ thống" subtitle="Cấu hình & thao tác quản trị" />
 
-    <div v-if="!isOwner && !canSeeChannels" class="card p-6 text-sm text-muted-foreground">
+    <div v-if="!isOwner && !canSeeChannels && !auth.hasAdminRights" class="card p-6 text-sm text-muted-foreground">
       Chỉ chủ sở hữu (OWNER) mới truy cập được khu vực này.
     </div>
 
     <div v-else class="max-w-2xl space-y-4">
+      <!-- Thời gian sản xuất (cảnh báo trễ, anh Kiên 19/12): ai vào Cài đặt cũng xem, admin sửa. -->
+      <ProductionDeadlineCard />
       <!-- Đơn vị gửi: Master Data — Xem / Thao tác (API kiểm lại). -->
       <ShippingChannelsCard v-if="canSeeChannels" />
 
