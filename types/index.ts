@@ -360,6 +360,17 @@ export interface OrderItem {
   assets?: Record<string, unknown>
 }
 
+/** Hạn sản xuất (API tính, không lưu): state OVERDUE = trễ, DUE_SOON = ngày cuối. */
+export interface DeadlineInfo {
+  days: number
+  due_at: string
+  state?: 'OVERDUE' | 'DUE_SOON'
+  /** Số ngày từ ngày up đơn tới hôm nay (nhãn "TRỄ X NGÀY"). */
+  overdue_days?: number
+  /** Chỉ batch: số sản phẩm trễ trong batch. */
+  overdue_items?: number
+}
+
 export interface Order {
   id: number
   internal_code: string
@@ -400,6 +411,8 @@ export interface Order {
   // đơn luôn có; danh sách chỉ khi gọi kèm with_site — utils/productionSite orderSiteBadge.
   production_site?: string
   production_sites?: string[]
+  // Hạn sản xuất — chỉ có khi đơn trễ / sắp trễ (cảnh báo trễ hạn 19/12).
+  deadline?: DeadlineInfo
   // "STT trong ngày": stable per-day order number assigned at creation (business tz).
   order_date?: string
   daily_seq?: number
@@ -998,6 +1011,8 @@ export interface Batch {
   // CUT / QC_PASSED / PACKED / HANDED_OFF / SHIPPED / DELIVERED / CLOSED / NO_ITEMS) —
   // xem utils/batchStages.ts. API cũ không trả.
   stage?: string
+  // Batch trễ: giữ sản phẩm của đơn trễ (API tính). Không có = không trễ.
+  deadline?: DeadlineInfo
   // Số tấm NVL batch cần: ⌈Σ SL / định mức⌉ theo định mức của từng cặp SKU – NVL
   // (khai, chưa khai thì ước tính theo kích thước), server tính từ các phần còn
   // sống. null = có phần chưa có định mức → không có con số để nói.

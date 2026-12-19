@@ -31,6 +31,10 @@ import {
 } from '~/utils/exportPeriod'
 import { canAccessPath } from '~/utils/navigation'
 import { useAuthStore } from '~/stores/auth'
+import { useOverdueSummary } from '~/composables/useOverdueSummary'
+
+// Cảnh báo trễ hạn SX (anh Kiên 19/12): khối đỏ đầu Tổng quan, bấm ra danh sách đã lọc.
+const { summary: overdue, load: loadOverdue } = useOverdueSummary()
 
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -148,6 +152,7 @@ const countText = (n: number | null | undefined) => (n == null ? '—' : n.toLoc
 const batchRowLink = 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
 async function load() {
+  loadOverdue()
   loading.value = true
   error.value = null
   try {
@@ -198,6 +203,28 @@ onMounted(load)
         </button>
       </template>
     </PageHeader>
+
+    <div
+      v-if="overdue && (overdue.orders_overdue > 0 || overdue.batches_overdue > 0 || overdue.orders_due_soon > 0)"
+      class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+      role="alert"
+    >
+      <UiIcon name="alert" :size="16" />
+      <span class="font-medium">Trễ thời gian SX ({{ overdue.days }} ngày):</span>
+      <NuxtLink v-if="canOpenOrders" to="/orders?overdue=overdue" class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-rose-700">
+        {{ overdue.orders_overdue }} đơn trễ
+      </NuxtLink>
+      <NuxtLink v-if="canOpenBatches" to="/batches?overdue=1" class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-rose-700">
+        {{ overdue.batches_overdue }} batch trễ
+      </NuxtLink>
+      <NuxtLink
+        v-if="overdue.orders_due_soon > 0 && canOpenOrders"
+        to="/orders?overdue=due_soon"
+        class="rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-amber-600"
+      >
+        {{ overdue.orders_due_soon }} đơn sắp trễ (hạn hôm nay)
+      </NuxtLink>
+    </div>
 
     <UiStateBlock :loading="loading" :error="error" @retry="load">
       <!-- KPI row -->

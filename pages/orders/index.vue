@@ -44,6 +44,7 @@ import { useSelection } from '~/composables/useSelection'
 import { useConfirm } from '~/composables/useConfirm'
 import { refreshActionCounts } from '~/composables/useActionCounts'
 import { errorMessage } from '~/utils/api-error'
+import { useOverdueSummary } from '~/composables/useOverdueSummary'
 
 // Bấm vào bất kỳ đâu trên một dòng là vào thẳng chi tiết (xem useRowLink).
 const { rowLinkAttrs } = useRowLink()
@@ -85,6 +86,8 @@ const filters = reactive({
   // chip có nút bỏ lọc (utils/exportPeriod).
   handed_from: '',
   handed_to: '',
+  // Trễ hạn SX (anh Kiên 19/12): '' = tất cả, overdue = đơn trễ, due_soon = ngày cuối.
+  overdue: '' as '' | 'overdue' | 'due_soon',
   page: 1,
   page_size: 20,
 })
@@ -108,6 +111,7 @@ function clearFilterFields() {
   filters.date_to = ''
   filters.handed_from = ''
   filters.handed_to = ''
+  filters.overdue = ''
 }
 
 // Mở từ một ô chặng ở Tổng quan (/orders?status=FILES_READY…, anh Kiên 01/12): URL
@@ -117,11 +121,14 @@ function clearFilterFields() {
 // Ô "Đã xuất kho" (anh Kiên 02/12) gửi thêm ?handed_from=&handed_to= (ngày VN).
 const route = useRoute()
 const router = useRouter()
-const URL_KEYS = ['status', 'handed_from', 'handed_to']
+const URL_KEYS = ['status', 'handed_from', 'handed_to', 'overdue']
 const statusFromUrl = itemStatusFromQuery(route.query.status)
 const handedFromUrl = handedRangeFromQuery(route.query)
-if (statusFromUrl || handedFromUrl) {
+// ?overdue=overdue|due_soon — mở từ ô Trễ hạn ở Tổng quan.
+const overdueFromUrl = route.query.overdue === 'overdue' || route.query.overdue === 'due_soon' ? route.query.overdue : ''
+if (statusFromUrl || handedFromUrl || overdueFromUrl) {
   clearFilterFields()
+  filters.overdue = overdueFromUrl
   if (statusFromUrl) filters.status = statusFromUrl
   if (handedFromUrl) {
     filters.handed_from = handedFromUrl.from
@@ -180,6 +187,7 @@ function filterParams() {
     date_from: apiInstantFrom(filters.date_from),
     date_to: apiInstantBefore(filters.date_to),
     ...handedOverParams(filters.handed_from, filters.handed_to),
+    overdue: filters.overdue || undefined,
   }
 }
 
@@ -348,6 +356,19 @@ function applyFilters() {
   filters.page = 1
   clear()
   reload()
+}
+
+// ---- Cảnh báo trễ hạn (anh Kiên 19/12) -------------------------------------------
+// Đơn trễ = quá thời gian SX (Cài đặt) kể từ ngày up mà chưa xuất kho. Đếm theo ĐƠN,
+// toàn bộ ở server; danh sách hiện từng sản phẩm của các đơn đó.
+const { summary: overdue, load: loadOverdue } = useOverdueSummary()
+const overdueDetail = computed(() =>
+  `đã quá ${overdue.value?.days ?? 2} ngày kể từ ngày up mà chưa xuất kho`)
+function setOverdue(v: '' | 'overdue' | 'due_soon') {
+  if (filters.overdue === v) return
+  filters.overdue = v
+  applyFilters()
+  loadOverdue()
 }
 
 function resetFilters() {
@@ -556,6 +577,15 @@ async function exportItems() {
       </template>
     </PageHeader>
 
+    <DeadlineOverdueBanner
+      :count="overdue?.orders_overdue ?? 0"
+      noun="đơn"
+      :detail="overdueDetail"
+      :active="filters.overdue === 'overdue'"
+      @show="setOverdue('overdue')"
+      @clear="setOverdue('')"
+    />
+
     <!-- Filters -->
     <div class="card mb-4 p-4">
       <div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
@@ -644,8 +674,33 @@ async function exportItems() {
           <button class="btn-secondary" @click="resetFilters">Xóa</button>
         </div>
       </div>
-      <div v-if="handedChip" class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <UiFilterChip label="Ngày xuất kho" :value="`${handedChip} (giờ VN)`" @clear="clearHanded" />
+      <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <!-- Tab Tất cả / Trễ hạn / Sắp trễ (mẫu anh Kiên); số = số ĐƠN, đếm toàn bộ ở server. -->
+        <div class="flex items-center gap-1 text-sm" role="tablist">
+          <button
+            v-for="t in ([
+              { v: '', label: 'Tất cả', n: null, tone: '' },
+              { v: 'overdue', label: 'Trễ hạn', n: overdue?.orders_overdue ?? 0, tone: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' },
+              { v: 'due_soon', label: 'Sắp trễ', n: overdue?.orders_due_soon ?? 0, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' },
+            ] as const)"
+            :key="t.v"
+            type="button"
+            role="tab"
+            :aria-selected="filters.overdue === t.v"
+            class="inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5"
+            :class="filters.overdue === t.v ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
+            @click="setOverdue(t.v)"
+          >
+            {{ t.label }}
+            <span
+              v-if="t.n !== null"
+              class="rounded-full px-1.5 text-xs font-semibold"
+              :class="t.n > 0 ? t.tone : 'bg-muted text-muted-foreground'"
+              :title="`${t.n} đơn`"
+            >{{ t.n }}</span>
+          </button>
+        </div>
+        <UiFilterChip v-if="handedChip" label="Ngày xuất kho" :value="`${handedChip} (giờ VN)`" @clear="clearHanded" />
       </div>
     </div>
 
@@ -724,7 +779,8 @@ async function exportItems() {
                 class="hover:bg-muted"
                 :class="{
                   'opacity-55': itemDead(it),
-                  'bg-rose-50/60 dark:bg-rose-500/10': itemStoreOrderDup(it) && !isSelected(it.id),
+                  'bg-rose-50/60 dark:bg-rose-500/10': (itemStoreOrderDup(it) || it.order?.deadline?.state === 'OVERDUE') && !isSelected(it.id),
+                  'shadow-[inset_4px_0_0_0_rgb(244_63_94)]': it.order?.deadline?.state === 'OVERDUE',
                   'bg-primary/5': isSelected(it.id),
                 }"
               >
@@ -772,6 +828,7 @@ async function exportItems() {
                   >
                     <UiIcon name="alert" :size="10" /> Trùng
                   </span>
+                  <div v-if="it.order?.deadline" class="mt-1"><DeadlineLateTag :deadline="it.order.deadline" /></div>
                   </div>
                 </td>
                 <td class="table-td hidden md:table-cell">

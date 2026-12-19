@@ -9,10 +9,9 @@ import { PRIORITY } from '~/utils/enums'
 import { BATCH_LIST_LEGACY, batchStageBadge, stageFilterOptions, stagesFromQuery } from '~/utils/batchStages'
 import { handedRangeLabel } from '~/utils/exportPeriod'
 import { useApiResource } from '~/composables/useApiResource'
+import { useOverdueSummary } from '~/composables/useOverdueSummary'
 import { formatDate, formatDateTime } from '~/utils/format'
 import {
-  isBatchOverdue,
-  overdueDays,
   batchProductTotal,
   batchMaterialUnits,
   batchMaterialLabel,
@@ -55,7 +54,7 @@ const filters = reactive({
   code: '', // server-side: mã nội bộ đơn / mã tem item → batch chứa đơn đó
   seller_id: [] as string[], // server-side: batch chứa hàng của (một trong) các seller này
   store_order: '', // server-side: batch chứa đơn có mã đơn shop khớp
-  overdue: false, // client-side refine
+  overdue: false, // server-side: chỉ batch trễ (giữ SP của đơn quá thời gian SX chưa xuất kho)
   date_from: '', // server-side: batch tạo từ ngày/phút này, giờ máy (utils/dateRange apiInstantFrom) — anh Kiên 20/11
   date_to: '', // server-side: tới HẾT ngày/phút này — gửi đầu ngày/phút kế tiếp, API lọc < (apiInstantBefore)
   // server-side: batch XUẤT KHO HẾT trong các ngày VN này (gồm cả ngày cuối). Không có ô
@@ -139,6 +138,7 @@ const { data, meta, loading, error, reload } = useApiResource<Batch[]>(() => {
   return batchesApi.list({
     ...batchFilterParams(filters),
     stage: filters.status.length ? filters.status.join(',') : undefined,
+    overdue: filters.overdue ? 1 : undefined,
     page: filters.page,
     page_size: filters.page_size,
   })
@@ -176,13 +176,20 @@ function skuSummary(b: Batch): string {
   return codes.length ? codes.join(', ') : '—'
 }
 
-const rows = computed(() => {
-  let list = data.value ?? []
-  if (filters.overdue) list = list.filter(isBatchOverdue)
-  return list
-})
+const rows = computed(() => data.value ?? [])
 
-const overdueOnPage = computed(() => (data.value ?? []).filter(isBatchOverdue).length)
+// ---- Cảnh báo trễ hạn (anh Kiên 19/12, theo ảnh mẫu) -----------------------------
+// Batch trễ = giữ sản phẩm của đơn đã quá thời gian SX (Cài đặt) mà chưa xuất kho.
+// Đếm toàn bộ ở server (không chỉ trang đang xem); tab "Trễ hạn" lọc ở server.
+const { summary: overdue, load: loadOverdue } = useOverdueSummary()
+const overdueDetail = computed(() =>
+  `chứa sản phẩm thuộc đơn đã quá ${overdue.value?.days ?? 2} ngày mà chưa xuất kho`)
+function setOverdue(on: boolean) {
+  if (filters.overdue === on) return
+  filters.overdue = on
+  applyFilters()
+  loadOverdue()
+}
 
 // ---- Thao tác theo lô: xuất Excel, xoá, chuyển nơi SX -----------------------------
 // Tick giữ qua các trang (thanh trên bảng ghi tổng số đã chọn); đổi bộ lọc thì bỏ
@@ -259,7 +266,8 @@ function exportBatches() {
     { label: 'Trạng thái', value: (b) => batchStageBadge(b).label },
     { label: 'Ưu tiên', value: (b) => PRIORITY[b.priority || 'NORMAL']?.label ?? b.priority ?? '' },
     { label: 'Hạn', value: (b) => (b.due_date ? formatDate(b.due_date) : '') },
-    { label: 'Trễ (ngày)', value: (b) => (isBatchOverdue(b) ? overdueDays(b) : '') },
+    { label: 'Trễ (ngày)', value: (b) => (b.deadline?.state === 'OVERDUE' ? b.deadline.overdue_days ?? '' : '') },
+    { label: 'SP trễ', value: (b) => (b.deadline?.state === 'OVERDUE' ? b.deadline.overdue_items ?? '' : '') },
     { label: 'Người tạo', value: (b) => b.created_by?.full_name || b.created_by?.email || '' },
   ])
   toast.success(`Đã xuất ${list.length} batch ra CSV.`)
@@ -335,6 +343,15 @@ async function autoCreateBatches() {
       </template>
     </PageHeader>
 
+    <DeadlineOverdueBanner
+      :count="overdue?.batches_overdue ?? 0"
+      noun="batch"
+      :detail="overdueDetail"
+      :active="filters.overdue"
+      @show="setOverdue(true)"
+      @clear="setOverdue(false)"
+    />
+
     <div class="card mb-4 p-4">
       <BatchesFilterGrid
         :filters="filters"
@@ -347,16 +364,33 @@ async function autoCreateBatches() {
       />
       <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
         <UiFilterChip v-if="handedChip" label="Xuất kho hết ngày" :value="`${handedChip} (giờ VN)`" @clear="clearHanded" />
-        <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground">
-          <input v-model="filters.overdue" type="checkbox" class="h-4 w-4 rounded border-border" />
-          Chỉ hiện batch trễ hạn
-        </label>
-        <span
-          v-if="overdueOnPage > 0"
-          class="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"
-        >
-          <UiIcon name="alert" :size="14" /> {{ overdueOnPage }} batch trễ hạn ở trang này
-        </span>
+        <!-- Tab Tất cả / Trễ hạn (mẫu anh Kiên): số trễ là đếm toàn bộ ở server. -->
+        <div class="flex items-center gap-1 text-sm" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="!filters.overdue"
+            class="border-b-2 px-3 py-1.5"
+            :class="!filters.overdue ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
+            @click="setOverdue(false)"
+          >
+            Tất cả
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="filters.overdue"
+            class="inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5"
+            :class="filters.overdue ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
+            @click="setOverdue(true)"
+          >
+            Trễ hạn
+            <span
+              class="rounded-full px-1.5 text-xs font-semibold"
+              :class="(overdue?.batches_overdue ?? 0) > 0 ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' : 'bg-muted text-muted-foreground'"
+            >{{ overdue?.batches_overdue ?? 0 }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -430,9 +464,12 @@ async function autoCreateBatches() {
                 :key="b.id"
                 v-bind="rowLinkAttrs(detailLink(b.id))"
                 class="hover:bg-muted"
-                :class="{ 'bg-rose-50/40 dark:bg-rose-500/5': isBatchOverdue(b) }"
+                :class="{ 'bg-rose-50/60 dark:bg-rose-500/5': b.deadline?.state === 'OVERDUE' }"
               >
-                <td class="table-td w-8">
+                <td
+                  class="table-td w-8"
+                  :class="{ 'border-l-4 border-l-rose-500': b.deadline?.state === 'OVERDUE' }"
+                >
                   <!-- Ô tick bọc trong label cho dễ bấm; bấm vào đây không mở chi tiết (useRowLink bỏ qua label/input). -->
                   <label class="-m-2 inline-flex cursor-pointer p-2">
                     <input
@@ -456,6 +493,7 @@ async function autoCreateBatches() {
                       Đã đóng
                     </span>
                   </div>
+                  <DeadlineLateTag v-if="b.deadline" :deadline="b.deadline" show-items class="mt-1" />
                 </td>
                 <td v-if="!restrictedSite" class="table-td">
                   <span
@@ -509,10 +547,6 @@ async function autoCreateBatches() {
                 <td class="table-td hidden sm:table-cell"><UiStatusBadge kind="priority" :value="b.priority || 'NORMAL'" /></td>
                 <td class="table-td hidden md:table-cell">
                   <span v-if="!b.due_date" class="text-muted-foreground">—</span>
-                  <span v-else-if="isBatchOverdue(b)" class="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-300">
-                    {{ formatDate(b.due_date) }}
-                    <span class="rounded bg-rose-100 px-1 text-[10px] dark:bg-rose-500/20">trễ {{ overdueDays(b) }}n</span>
-                  </span>
                   <span v-else class="text-muted-foreground">{{ formatDate(b.due_date) }}</span>
                 </td>
                 <td class="table-td hidden text-xs text-muted-foreground xl:table-cell">
