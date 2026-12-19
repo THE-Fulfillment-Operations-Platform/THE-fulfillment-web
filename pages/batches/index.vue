@@ -212,7 +212,9 @@ async function exportSelectedDetail() {
   if (exportingDetail.value || !sel.count.value) return
   exportingDetail.value = true
   try {
-    await batchesApi.exportDetailXlsx(sel.selectedIds.value)
+    const ids = sel.selectedIds.value
+    const code = ids.length === 1 ? rows.value.find((b) => b.id === ids[0])?.code : undefined
+    await batchesApi.exportDetailXlsx(ids, code)
   } catch (e) {
     toast.error(errorMessage(e))
   } finally {

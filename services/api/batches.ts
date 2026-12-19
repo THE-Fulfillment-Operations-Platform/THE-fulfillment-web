@@ -282,10 +282,10 @@ export const batchesApi = {
   // File mẫu 2 cột "Mã batch | Link" cho xưởng tự điền.
   downloadLinkSample: () => apiDownload('/api/batches/links/sample.xlsx', 'mau-gan-link-batch.xlsx'),
   // Xuất nhiều batch vào MỘT file: sheet "Tổng hợp" + mỗi batch một sheet.
-  exportDetailXlsx: (ids: number[]) =>
+  exportDetailXlsx: (ids: number[], code?: string) =>
     apiDownload(
       `/api/batches/export-detail.xlsx?ids=${ids.join(',')}`,
-      ids.length === 1 ? `batch-${ids[0]}.xlsx` : `batches-${ids.length}.xlsx`,
+      ids.length === 1 ? `batch-${(code ?? String(ids[0])).replace(/#/g, '')}.xlsx` : `batches-${ids.length}.xlsx`,
     ),
   // Xoá nhiều batch: xem trước (không ghi) rồi xoá trong một transaction.
   previewBulkDelete: (batchIds: number[]) =>
