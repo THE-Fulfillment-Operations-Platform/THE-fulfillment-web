@@ -1505,3 +1505,41 @@ export interface BasketLookup {
   needs_basket: boolean
   message?: string
 }
+
+// ---- Chuyển sang hoàn thiện (anh Kiên 21/12/2026) ---------------------------
+/** Một dòng của trạm: món còn ở khu cắt, hoặc món vừa chuyển. */
+export interface FinishingRow {
+  item_id: number
+  item_code: string
+  order_id: number
+  order_code: string
+  store_order_id: string
+  sku_code: string
+  quantity: number
+  production_site: string
+  /** Lần gần nhất sản phẩm cắt xong (không rõ thì thiếu). */
+  cut_at?: string | null
+  transferred_at?: string | null
+  transferred_by?: string
+}
+
+/** GET /api/finishing */
+export interface FinishingBoard {
+  waiting_at_cut: FinishingRow[]
+  transferred_today: FinishingRow[]
+  truncated: boolean
+}
+
+/** POST /api/finishing/scan — quét thành công. */
+export interface FinishingScanResult {
+  item_id: number
+  item_code: string
+  order_id: number
+  order_code: string
+  store_order_id: string
+  sku_code: string
+  quantity: number
+  production_site: string
+  transferred_at: string
+  transferred_by: string
+}

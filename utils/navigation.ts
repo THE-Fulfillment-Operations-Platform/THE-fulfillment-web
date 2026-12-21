@@ -58,6 +58,15 @@ export const INTERNAL_NAV: NavItem[] = [
   { label: 'Thiết kế', to: '/design-tool', feature: 'design', icon: 'scissors', roles: ['OWNER', 'ADMIN', 'TECHNICIAN', 'OPS', 'DESIGNER'] },
   { label: 'Batch sản xuất', to: '/batches', feature: 'batches', icon: 'batches', roles: ALL_INTERNAL },
   { label: 'Bảng sản xuất', to: '/production', feature: 'production', icon: 'board', roles: ['OWNER', 'ADMIN', 'TECHNICIAN', 'OPS', 'PRODUCTION', 'DESIGNER'] },
+  // Chuyển sang hoàn thiện (anh Kiên 21/12/2026): quét tem khi bê hàng đã cắt từ khu
+  // cắt sang khu hoàn thiện. Tổ sản xuất và tổ QC cùng dùng, không thêm tick quyền.
+  {
+    label: 'Chuyển hoàn thiện',
+    to: '/finishing',
+    anyFeature: ['production', 'qc'],
+    icon: 'chevron-right',
+    roles: ['OWNER', 'ADMIN', 'TECHNICIAN', 'OPS', 'PRODUCTION', 'DESIGNER', 'QC'],
+  },
   { label: 'Quét QC', to: '/qc', feature: 'qc', icon: 'qc', roles: ['OWNER', 'ADMIN', 'TECHNICIAN', 'OPS', 'QC'] },
   // Giỏ chờ: đơn nhiều sản phẩm gom ở giỏ đánh số tới khi đủ, bó lại rồi quét xác
   // nhận mới xoá giỏ. QC tạo giỏ, người nhặt (tổ gửi hàng) xoá giỏ.

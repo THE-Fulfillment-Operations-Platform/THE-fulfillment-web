@@ -96,6 +96,9 @@ const timeline = computed(() => {
     { key: 'batch', api: 'batched', label: 'Batch', done: allBatched },
     { key: 'print', api: 'printed', label: 'Đã in', done: atLeast(['PRINTED', 'CUT', 'QC_PASSED']) },
     { key: 'cut', api: 'cut', label: 'Đã cắt', done: atLeast(['CUT', 'QC_PASSED']) },
+    // Quét "chuyển sang hoàn thiện" (21/12/2026): xong khi có giờ quét. Đơn cũ đã QC
+    // trước khi có trạm thì vẫn coi là qua (không có giờ).
+    { key: 'finishing', api: 'to_finishing', label: 'Sang hoàn thiện', done: !!stepAt('to_finishing')?.at || atLeast(['QC_PASSED']) },
     { key: 'qc', api: 'qc_passed', label: 'Đã QC', done: atLeast(['QC_PASSED']) },
     { key: 'handoff', api: 'handed_off', label: 'Xuất kho', done: isHandedOver(order.value?.seller_status) },
   ].map((st) => {
