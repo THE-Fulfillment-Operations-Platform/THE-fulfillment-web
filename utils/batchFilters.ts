@@ -6,6 +6,7 @@
 import { apiInstantFrom, apiInstantBefore } from '~/utils/dateRange'
 import { handedOverParams, isYmd } from '~/utils/exportPeriod'
 import { isProductionSite } from '~/utils/productionSite'
+import { isFinishingFilter } from '~/utils/finishingFilter'
 
 export interface BatchFilterFields {
   batch_id: string // đúng mã batch (có/không dấu #)
@@ -24,6 +25,9 @@ export interface BatchFilterFields {
   // Nơi sản xuất "BG" / "HN" ('' = mọi nơi; utils/productionSite.ts). Tài khoản bị
   // giới hạn nơi không có ô này — API tự ép về nơi của họ.
   production_site?: string
+  // Trạng thái hoàn thiện (utils/finishingFilter.ts): batch có sản phẩm còn ở khu cắt
+  // / đã sang hoàn thiện. Chỉ màn Batch sản xuất có ô này; '' = không lọc.
+  finishing?: string
 }
 
 /** Tham số API chung (chưa gồm trạng thái / phân trang). Ô trống = không gửi. */
@@ -40,6 +44,7 @@ export function batchFilterParams(f: BatchFilterFields) {
     date_to: apiInstantBefore(f.date_to),
     ...handedOverParams(f.handed_from, f.handed_to),
     production_site: f.production_site || undefined,
+    finishing: f.finishing || undefined,
   }
 }
 
@@ -49,6 +54,7 @@ const STR_KEYS: [keyof BatchFilterFields, string][] = [
   ['batch_id', 'batch'], ['code', 'code'], ['store_order', 'store_order'], ['sku', 'sku'],
   ['material_id', 'material_id'], ['priority', 'priority'], ['date_from', 'date_from'], ['date_to', 'date_to'],
   ['handed_from', 'handed_from'], ['handed_to', 'handed_to'], ['production_site', 'production_site'],
+  ['finishing', 'finishing'],
 ]
 type Q = Record<string, string | null | (string | null)[] | undefined>
 
@@ -72,6 +78,7 @@ export function batchFiltersFromQuery(q: Q): Partial<BatchFilterFields> & { q: s
     if ((field === 'handed_from' || field === 'handed_to') && !isYmd(v)) continue
     if (field === 'material_id' && !/^\d+$/.test(v)) continue
     if (field === 'production_site' && !isProductionSite(v)) continue
+    if (field === 'finishing' && !isFinishingFilter(v)) continue
     out[field] = v
   }
   const sellers = list(q.seller_id).filter((s) => /^\d+$/.test(s))

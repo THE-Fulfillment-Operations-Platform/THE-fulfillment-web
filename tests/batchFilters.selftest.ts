@@ -60,5 +60,12 @@ eq('nơi SX → URL', batchFiltersToQuery({ ...blank(), production_site: 'HN' })
 eq('nơi SX ← URL', batchFiltersFromQuery({ production_site: 'HN' }).production_site, 'HN')
 eq('nơi SX lạ bị bỏ', batchFiltersFromQuery({ production_site: 'XX' }).production_site, undefined)
 
+// Hoàn thiện (anh Kiên 22/12): ?finishing=at_cut|transferred gửi đúng, URL khứ hồi, lạ bị bỏ.
+eq('hoàn thiện → tham số', batchFilterParams({ ...blank(), finishing: 'at_cut' }).finishing, 'at_cut')
+eq('hoàn thiện trống → không gửi', batchFilterParams({ ...blank(), finishing: '' }).finishing, undefined)
+eq('hoàn thiện → URL', batchFiltersToQuery({ ...blank(), finishing: 'transferred' }), { finishing: 'transferred' })
+eq('hoàn thiện ← URL', batchFiltersFromQuery({ finishing: 'transferred' }).finishing, 'transferred')
+eq('hoàn thiện lạ bị bỏ', batchFiltersFromQuery({ finishing: 'xyz' }).finishing, undefined)
+
 if (failures) { console.log(`${failures} phép thử hỏng, ${passed} đạt`); process.exit(1) }
 console.log(`[${tz}] Tất cả ${passed} phép thử đạt`)

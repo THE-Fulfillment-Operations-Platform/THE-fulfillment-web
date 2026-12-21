@@ -62,6 +62,7 @@ const filters = reactive({
   handed_from: '',
   handed_to: '',
   production_site: '', // server-side: nơi sản xuất BG / HN ('' = mọi nơi)
+  finishing: '', // server-side: at_cut | transferred — batch có SP còn ở khu cắt / đã sang hoàn thiện (anh Kiên 22/12)
   page: 1,
   page_size: 20,
 })
@@ -91,7 +92,7 @@ function listQuery(): Record<string, string> {
   if (hasUrl) {
     Object.assign(filters, {
       material_id: '', priority: '', batch_id: '', sku: '', code: '', seller_id: [], store_order: '',
-      date_from: '', date_to: '', handed_from: '', handed_to: '', production_site: '', overdue: false, page: 1, page_size: 20,
+      date_from: '', date_to: '', handed_from: '', handed_to: '', production_site: '', finishing: '', overdue: false, page: 1, page_size: 20,
     }, fields)
     filters.status = stagesFromQuery(status, BATCH_LIST_LEGACY)
     filters.overdue = qs.overdue === '1'
@@ -208,13 +209,29 @@ function onBulkDeleted() {
   sel.clear()
   reload()
 }
+// Xuất Excel có 2 cách (anh Kiên 22/12): gộp 1 file (sheet Tổng hợp + mỗi batch một
+// sheet "#<mã>", như trước) hoặc tách mỗi batch 1 file "batch-<mã>.xlsx". Tách nhiều
+// file thì server gói zip "<n> batch.zip" — Chrome trên Windows chặn trang tự tải
+// nhiều file liền nhau (hỏi "tải nhiều tệp", bấm Chặn một lần là mất file âm thầm),
+// một file zip là một lần tải chắc chắn. Chọn 1 batch thì không cần hỏi.
+const exportDialogOpen = ref(false)
+const exportMode = ref<'merged' | 'split'>('merged')
+function openExport() {
+  if (sel.count.value === 1) {
+    exportSelectedDetail()
+    return
+  }
+  exportDialogOpen.value = true
+}
 async function exportSelectedDetail() {
   if (exportingDetail.value || !sel.count.value) return
   exportingDetail.value = true
   try {
     const ids = sel.selectedIds.value
     const code = ids.length === 1 ? rows.value.find((b) => b.id === ids[0])?.code : undefined
-    await batchesApi.exportDetailXlsx(ids, code)
+    if (ids.length > 1 && exportMode.value === 'split') await batchesApi.exportDetailZip(ids)
+    else await batchesApi.exportDetailXlsx(ids, code)
+    exportDialogOpen.value = false
   } catch (e) {
     toast.error(errorMessage(e))
   } finally {
@@ -362,6 +379,7 @@ async function autoCreateBatches() {
         :status-options="statusOptions"
         :priority-options="priorityOptions"
         :site-options="siteOptions"
+        show-finishing
         @apply="applyFilters"
       />
       <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
@@ -402,8 +420,8 @@ async function autoCreateBatches() {
         <button
           class="btn-secondary"
           :disabled="exportingDetail"
-          title="Xuất 1 file Excel: sheet Tổng hợp + mỗi batch một sheet"
-          @click="exportSelectedDetail"
+          title="Xuất Excel: gộp 1 file nhiều sheet, hoặc mỗi batch 1 file"
+          @click="openExport"
         >
           <UiSpinner v-if="exportingDetail" :size="16" />
           <UiIcon v-else name="download" :size="16" /> Xuất Excel ({{ sel.count.value }})
@@ -631,6 +649,39 @@ async function autoCreateBatches() {
       </div>
       <template #footer>
         <button class="btn-secondary" @click="autoResultOpen = false">Đóng</button>
+      </template>
+    </UiModal>
+
+    <UiModal v-model="exportDialogOpen" :title="`Xuất Excel ${sel.count.value} batch`">
+      <fieldset class="space-y-3">
+        <legend class="sr-only">Cách xuất</legend>
+        <label
+          class="flex cursor-pointer gap-3 rounded-md border p-3"
+          :class="exportMode === 'merged' ? 'border-primary bg-primary/5' : 'border-border'"
+        >
+          <input v-model="exportMode" type="radio" value="merged" class="mt-1 accent-primary" />
+          <span>
+            <span class="block text-sm font-medium text-foreground">Gộp 1 file, mỗi batch 1 sheet</span>
+            <span class="block text-xs text-muted-foreground">batches-{{ sel.count.value }}.xlsx — sheet "Tổng hợp" + mỗi batch một sheet "#mã batch"</span>
+          </span>
+        </label>
+        <label
+          class="flex cursor-pointer gap-3 rounded-md border p-3"
+          :class="exportMode === 'split' ? 'border-primary bg-primary/5' : 'border-border'"
+        >
+          <input v-model="exportMode" type="radio" value="split" class="mt-1 accent-primary" />
+          <span>
+            <span class="block text-sm font-medium text-foreground">Tách mỗi batch 1 file</span>
+            <span class="block text-xs text-muted-foreground">{{ sel.count.value }} file batch-&lt;mã&gt;.xlsx gói trong "{{ sel.count.value }} batch.zip" (một lần tải, giải nén là có từng file)</span>
+          </span>
+        </label>
+      </fieldset>
+      <template #footer>
+        <button class="btn-secondary" @click="exportDialogOpen = false">Huỷ</button>
+        <button class="btn-primary" :disabled="exportingDetail" @click="exportSelectedDetail">
+          <UiSpinner v-if="exportingDetail" :size="16" />
+          <UiIcon v-else name="download" :size="16" /> Tải xuống
+        </button>
       </template>
     </UiModal>
 

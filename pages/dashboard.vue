@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ordersApi, itemsApi, batchesApi, notesApi, handoffsApi } from '~/services/api'
+import { ordersApi, itemsApi, batchesApi, notesApi, handoffsApi, finishingApi } from '~/services/api'
+import type { FinishingSummary } from '~/services/api'
 import type { Note, Order } from '~/types'
 import { errorMessage } from '~/utils/api-error'
 import { formatShort } from '~/utils/format'
@@ -148,6 +149,25 @@ const ordersLink = (values: string[]) => ({ path: '/orders', query: { status: it
 const exportedOrdersLink = computed(() => ({ path: '/orders', query: exportedOrdersQuery(exportRange.value) }))
 const batchesLink = (stages: BatchLifecycleStage[]) => ({ path: '/batches', query: { status: stages.join(',') } })
 const exportedBatchesLink = computed(() => ({ path: '/batches', query: exportedBatchesQuery(exportRange.value) }))
+// ---- Chuyển hoàn thiện (anh Kiên 22/12) --------------------------------------------
+// Khối số của trạm /finishing: món còn ở khu cắt (đỏ khi có món đã cắt quá 4 tiếng),
+// số đã chuyển hôm nay; bấm vào mở trạm. Chỉ ai vào được /finishing mới thấy (cùng
+// quyền Xem Bảng sản xuất / Quét QC); tài khoản xưởng BG / HN chỉ đếm xưởng mình (API ép).
+const canOpenFinishing = computed(() => canAccessPath(auth.user, '/finishing'))
+const finishing = ref<FinishingSummary | null>(null)
+const finishingFailed = ref(false)
+async function loadFinishing() {
+  if (!canOpenFinishing.value) return
+  try {
+    finishing.value = (await finishingApi.summary()).data
+    finishingFailed.value = false
+  } catch {
+    finishing.value = null
+    finishingFailed.value = true
+  }
+}
+const finishingStale = computed(() => (finishing.value?.at_cut_stale ?? 0) > 0)
+
 const countText = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN'))
 const batchRowLink = 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
@@ -161,6 +181,7 @@ async function load() {
     // for meta.total with page_size:1 (or a small page for the two lists) so the
     // dashboard stays a fixed, tiny payload no matter how much data exists.
     const exported = loadExported()
+    const fin = loadFinishing()
     const r = await Promise.allSettled([
       ordersApi.list({ page_size: 1 }),
       notesApi.list({ required_attention: true, page_size: 1 }),
@@ -184,6 +205,7 @@ async function load() {
     stageCounts.value = Object.fromEntries(STAGES.map((s, i) => [s.value, totalOf(val<any>(STAGE_AT + i))]))
     inWorkshop.value = totalOf(val<any>(STAGE_AT + STAGES.length))
     await exported
+    await fin
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -318,6 +340,49 @@ onMounted(load)
           đã bàn giao THE {{ periodPhrase }} — đã rời xưởng nên không cộng vào Tổng.
         </p>
       </div>
+
+      <!-- Chuyển hoàn thiện (anh Kiên 22/12): cả khối bấm vào là mở trạm /finishing. -->
+      <NuxtLink
+        v-if="canOpenFinishing"
+        to="/finishing"
+        class="card mt-6 block p-5 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        :class="finishingStale && 'border-rose-300 dark:border-rose-500/40'"
+        data-test="finishing-card"
+      >
+        <div class="mb-3 flex items-baseline justify-between gap-2">
+          <h3 class="text-sm font-semibold text-foreground">Chuyển hoàn thiện</h3>
+          <span class="text-xs font-medium text-primary">Mở trạm quét →</span>
+        </div>
+        <p v-if="finishingFailed" class="text-sm text-muted-foreground">Không tải được số của trạm hoàn thiện.</p>
+        <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div
+            class="flex flex-col gap-1 rounded-lg border p-3"
+            :class="finishingStale ? 'border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10' : 'border-border'"
+          >
+            <span class="text-xs font-medium" :class="finishingStale ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground'">Còn ở khu cắt</span>
+            <span
+              class="text-2xl font-semibold leading-tight tabular-nums"
+              :class="finishingStale ? 'text-rose-700 dark:text-rose-300' : 'text-foreground'"
+            >{{ countText(finishing?.at_cut) }}</span>
+            <span class="text-[11px] text-muted-foreground">Đã cắt xong, chưa quét chuyển</span>
+          </div>
+          <div
+            class="flex flex-col gap-1 rounded-lg border p-3"
+            :class="finishingStale ? 'border-rose-500 bg-rose-600 text-white dark:bg-rose-600' : 'border-border'"
+          >
+            <span class="text-xs font-medium" :class="finishingStale ? 'text-white' : 'text-muted-foreground'">Quá 4 tiếng</span>
+            <span class="text-2xl font-semibold leading-tight tabular-nums" :class="finishingStale ? 'text-white' : 'text-foreground'">
+              {{ countText(finishing?.at_cut_stale) }}
+            </span>
+            <span class="text-[11px]" :class="finishingStale ? 'text-rose-50' : 'text-muted-foreground'">Cắt xong hơn 4 tiếng vẫn nằm ở khu cắt</span>
+          </div>
+          <div class="flex flex-col gap-1 rounded-lg border border-border p-3">
+            <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">Đã chuyển hôm nay</span>
+            <span class="text-2xl font-semibold leading-tight tabular-nums text-foreground">{{ countText(finishing?.transferred_today) }}</span>
+            <span class="text-[11px] text-muted-foreground">Từ 0 giờ hôm nay</span>
+          </div>
+        </div>
+      </NuxtLink>
 
       <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <!-- Batch theo chặng: cùng bảng chặng (chữ + màu) với ô sản phẩm ở trên; mỗi dòng mở

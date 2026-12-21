@@ -2,6 +2,7 @@
 import { apiInstantFrom, apiInstantBefore } from '~/utils/dateRange'
 import { handedOverParams, handedRangeFromQuery, handedRangeLabel } from '~/utils/exportPeriod'
 import { usePersistedFilters } from '~/composables/usePersistedFilters'
+import { finishingFilterOptions, isFinishingFilter } from '~/utils/finishingFilter'
 import { itemsApi, materialsApi, ordersApi, sellersApi } from '~/services/api'
 import type { Material, OrderItem, Seller } from '~/types'
 import {
@@ -88,6 +89,9 @@ const filters = reactive({
   handed_to: '',
   // Trễ hạn SX (anh Kiên 19/12): '' = tất cả, overdue = đơn trễ, due_soon = ngày cuối.
   overdue: '' as '' | 'overdue' | 'due_soon',
+  // Hoàn thiện (anh Kiên 22/12): '' = tất cả, at_cut = còn ở khu cắt (đã cắt chưa
+  // chuyển), transferred = đã sang hoàn thiện. Lọc ở server (?finishing=).
+  finishing: '',
   page: 1,
   page_size: 20,
 })
@@ -112,6 +116,7 @@ function clearFilterFields() {
   filters.handed_from = ''
   filters.handed_to = ''
   filters.overdue = ''
+  filters.finishing = ''
 }
 
 // Mở từ một ô chặng ở Tổng quan (/orders?status=FILES_READY…, anh Kiên 01/12): URL
@@ -188,8 +193,10 @@ function filterParams() {
     date_to: apiInstantBefore(filters.date_to),
     ...handedOverParams(filters.handed_from, filters.handed_to),
     overdue: filters.overdue || undefined,
+    finishing: isFinishingFilter(filters.finishing) ? filters.finishing : undefined,
   }
 }
+const finishingOptions = finishingFilterOptions()
 
 const { data, meta, loading, error, reload } = useApiResource<OrderItem[]>(() =>
   itemsApi.list({
@@ -654,6 +661,10 @@ async function exportItems() {
         <div>
           <label class="label">Đến ngày</label>
           <UiDatePicker v-model="filters.date_to" with-time :min="filters.date_from" aria-label="Đến ngày" />
+        </div>
+        <div>
+          <label class="label" title="Sản phẩm còn ở khu cắt (đã cắt, chưa quét chuyển) / đã quét chuyển sang khu hoàn thiện">Hoàn thiện</label>
+          <UiSelect v-model="filters.finishing" :options="finishingOptions" aria-label="Trạng thái hoàn thiện" />
         </div>
         <div>
           <label class="label">Bảo hành</label>

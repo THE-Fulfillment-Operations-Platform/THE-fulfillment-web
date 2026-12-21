@@ -5,6 +5,7 @@
 // ngay khi chọn xong. `filters` là reactive của trang cha — ô nào cũng ghi thẳng vào
 // đó; cha chỉ cần nghe `apply`. Slot `extra` chèn thêm ô ở đầu lưới (vd ô tìm nhanh).
 import type { BatchFilterFields } from '~/utils/batchFilters'
+import { finishingFilterOptions } from '~/utils/finishingFilter'
 
 type Opt = { value: string; label: string; sublabel?: string }
 defineProps<{
@@ -16,7 +17,10 @@ defineProps<{
   // Ô "Nơi SX" (utils/productionSite.ts): chỉ hiện khi trang cha truyền vào — tài
   // khoản bị giới hạn nơi sản xuất không có ô này (API đã ép về nơi của họ).
   siteOptions?: Opt[]
+  // Ô "Hoàn thiện" (anh Kiên 22/12): chỉ hiện khi trang cha bật (màn Batch sản xuất).
+  showFinishing?: boolean
 }>()
+const finishingOptions = finishingFilterOptions()
 const emit = defineEmits<{ (e: 'apply'): void }>()
 const apply = () => emit('apply')
 </script>
@@ -65,6 +69,10 @@ const apply = () => emit('apply')
     <div>
       <label class="label">Trạng thái</label>
       <UiMultiSelect v-model="filters.status" :options="statusOptions" aria-label="Trạng thái" @change="apply" />
+    </div>
+    <div v-if="showFinishing">
+      <label class="label" title="Batch có sản phẩm còn ở khu cắt (đã cắt, chưa quét chuyển) / đã quét chuyển sang khu hoàn thiện">Hoàn thiện</label>
+      <UiSelect v-model="filters.finishing" :options="finishingOptions" aria-label="Trạng thái hoàn thiện" @change="apply" />
     </div>
     <div>
       <label class="label">Ưu tiên</label>

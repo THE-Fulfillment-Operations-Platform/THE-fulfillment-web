@@ -287,6 +287,10 @@ export const batchesApi = {
       `/api/batches/export-detail.xlsx?ids=${ids.join(',')}`,
       ids.length === 1 ? `batch-${(code ?? String(ids[0])).replace(/#/g, '')}.xlsx` : `batches-${ids.length}.xlsx`,
     ),
+  // Tách mỗi batch một file batch-<mã>.xlsx (nội dung y file xuất một batch), server
+  // gói zip "<n> batch.zip" (anh Kiên 22/12) — một lần tải, Chrome không chặn.
+  exportDetailZip: (ids: number[]) =>
+    apiDownload(`/api/batches/export-detail.xlsx?ids=${ids.join(',')}&split=1`, `${ids.length} batch.zip`),
   // Xoá nhiều batch: xem trước (không ghi) rồi xoá trong một transaction.
   previewBulkDelete: (batchIds: number[]) =>
     apiPost<BulkDeleteBatchesPreview>('/api/batches/bulk-delete/preview', { batch_ids: batchIds }),
