@@ -11,10 +11,29 @@ const toast = useToastStore()
 const route = useRoute()
 const apiDocsUrl = useApiDocsUrl()
 
+// Tên ô ngẫu nhiên mỗi lần mở trang + ô mật khẩu KHÔNG phải type=password:
+// Chrome không có gì để tự điền / hỏi "Lưu mật khẩu?" (máy xưởng dùng chung).
+const rnd = Math.random().toString(36).slice(2, 8)
+const emailName = `u_${rnd}`
+const passwordName = `p_${rnd}`
+// readonly tới khi bấm vào ô: chặn Chrome điền trước khi người dùng chạm vào.
+const armed = ref(false)
 const email = ref('')
 const password = ref('')
 const submitting = ref(false)
 const errorMsg = ref<string | null>(null)
+
+onMounted(() => {
+  // Luôn trắng khi mở (kể cả khi trình duyệt khôi phục trang từ cache lùi/tiến).
+  email.value = ''
+  password.value = ''
+  window.addEventListener('pageshow', (e) => {
+    if ((e as PageTransitionEvent).persisted) {
+      email.value = ''
+      password.value = ''
+    }
+  })
+})
 
 async function submit() {
   submitting.value = true
@@ -48,14 +67,42 @@ async function submit() {
       <p class="text-sm text-muted-foreground">Đăng nhập hệ thống vận hành xưởng</p>
     </div>
 
-    <form class="space-y-4" @submit.prevent="submit">
+    <form class="space-y-4" autocomplete="off" @submit.prevent="submit">
       <div>
         <label class="label" for="email">Email / tên đăng nhập</label>
-        <input id="email" v-model="email" type="text" class="input" autocomplete="username" required />
+        <input
+          id="email"
+          v-model="email"
+          :name="emailName"
+          type="text"
+          class="input"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          data-lpignore="true"
+          data-1p-ignore
+          :readonly="!armed"
+          required
+          @focus="armed = true"
+        />
       </div>
       <div>
         <label class="label" for="password">Mật khẩu</label>
-        <input id="password" v-model="password" type="password" class="input" autocomplete="current-password" required />
+        <input
+          id="password"
+          v-model="password"
+          :name="passwordName"
+          type="text"
+          class="input pw-mask"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          data-lpignore="true"
+          data-1p-ignore
+          :readonly="!armed"
+          required
+          @focus="armed = true"
+        />
       </div>
 
       <p v-if="errorMsg" class="rounded-md bg-red-50 dark:bg-rose-500/10 px-3 py-2 text-sm text-red-700 dark:text-rose-300">
@@ -90,3 +137,10 @@ async function submit() {
     </a>
   </div>
 </template>
+
+<style scoped>
+/* Che ký tự như ô mật khẩu mà không dùng type=password (xem ghi chú ở script). */
+.pw-mask {
+  -webkit-text-security: disc;
+}
+</style>

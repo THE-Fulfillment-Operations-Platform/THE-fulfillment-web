@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import type { Role, User } from '~/types'
 import { authApi } from '~/services/api'
-import { TOKEN_KEY, USER_KEY, EXPIRES_KEY } from '~/utils/storage'
+import { TOKEN_KEY, USER_KEY, EXPIRES_KEY, purgeLegacyLocalSession } from '~/utils/storage'
+import { postSession, sessionChannel, type SessionMsg } from '~/utils/sessionChannel'
 import { firstAccessiblePath, userCan } from '~/utils/navigation'
 
 interface AuthState {
@@ -64,42 +65,83 @@ export const useAuthStore = defineStore('auth', {
       return Number.isFinite(t) && Date.now() >= t
     },
 
-    /** Hydrate from localStorage on app start (SPA mode). */
+    /**
+     * Hydrate from sessionStorage on app start (SPA mode). sessionStorage chết
+     * cùng tab/trình duyệt: đóng trình duyệt là mất phiên, máy khác không thấy gì.
+     */
     hydrate() {
       if (import.meta.server) return
-      const token = localStorage.getItem(TOKEN_KEY)
-      const rawUser = localStorage.getItem(USER_KEY)
+      purgeLegacyLocalSession()
+      const token = sessionStorage.getItem(TOKEN_KEY)
+      const rawUser = sessionStorage.getItem(USER_KEY)
       if (token && rawUser) {
         try {
           this.token = token
           this.user = JSON.parse(rawUser) as User
-          this.expiresAt = localStorage.getItem(EXPIRES_KEY)
+          this.expiresAt = sessionStorage.getItem(EXPIRES_KEY)
         } catch {
-          this.clear()
+          this.clear(false)
           return
         }
-        // Drop a session that already expired while the tab was closed, so we
-        // start from /login instead of flashing an authed UI that 401s at once.
-        if (this.isExpired()) this.clear()
+        // Drop a session that already expired, so we start from /login instead
+        // of flashing an authed UI that 401s at once.
+        if (this.isExpired()) this.clear(false)
       }
+    },
+
+    /**
+     * Tab mới (chưa có sessionStorage) hỏi các tab khác cùng trình duyệt xin phiên.
+     * Trả true nếu nhận được. Không ai trả lời trong `timeoutMs` → coi như chưa đăng nhập.
+     */
+    adoptFromOtherTab(timeoutMs = 300): Promise<boolean> {
+      const ch = sessionChannel()
+      if (import.meta.server || !ch || this.isAuthenticated) return Promise.resolve(this.isAuthenticated)
+      return new Promise((resolve) => {
+        const done = (ok: boolean) => {
+          clearTimeout(timer)
+          ch.removeEventListener('message', onMsg)
+          resolve(ok)
+        }
+        const onMsg = (ev: MessageEvent<SessionMsg>) => {
+          const m = ev.data
+          if (m?.type !== 'session' || !m.token || !m.user) return
+          this.token = m.token
+          this.user = m.user as User
+          this.expiresAt = m.expiresAt ?? null
+          this.persist()
+          done(!this.isExpired() || (this.clear(false), false))
+        }
+        const timer = setTimeout(() => done(false), timeoutMs)
+        ch.addEventListener('message', onMsg)
+        postSession({ type: 'request' })
+      })
     },
 
     persist() {
       if (import.meta.server) return
-      if (this.token) localStorage.setItem(TOKEN_KEY, this.token)
-      if (this.user) localStorage.setItem(USER_KEY, JSON.stringify(this.user))
-      if (this.expiresAt) localStorage.setItem(EXPIRES_KEY, this.expiresAt)
-      else localStorage.removeItem(EXPIRES_KEY)
+      if (this.token) sessionStorage.setItem(TOKEN_KEY, this.token)
+      if (this.user) sessionStorage.setItem(USER_KEY, JSON.stringify(this.user))
+      if (this.expiresAt) sessionStorage.setItem(EXPIRES_KEY, this.expiresAt)
+      else sessionStorage.removeItem(EXPIRES_KEY)
     },
 
-    clear() {
+    /**
+     * Xoá sạch phiên: store + sessionStorage (cả bộ lọc đã nhớ của người trước) +
+     * khoá localStorage đời cũ. `broadcast` = báo các tab khác đăng xuất theo.
+     */
+    clear(broadcast = true) {
+      const wasAuthed = !!this.token
       this.token = null
       this.user = null
       this.expiresAt = null
       if (import.meta.client) {
-        localStorage.removeItem(TOKEN_KEY)
-        localStorage.removeItem(USER_KEY)
-        localStorage.removeItem(EXPIRES_KEY)
+        try {
+          sessionStorage.clear()
+        } catch {
+          // sessionStorage bị chặn: không có gì để dọn.
+        }
+        purgeLegacyLocalSession()
+        if (broadcast && wasAuthed) postSession({ type: 'logout' })
       }
     },
 
