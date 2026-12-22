@@ -1,15 +1,10 @@
 // Kênh liên lạc giữa các tab CÙNG trình duyệt, CÙNG origin (BroadcastChannel không
-// bao giờ ra khỏi trình duyệt hay sang máy khác). Dùng cho 3 việc:
-//   - 'request' / 'session': tab mới mở (link mở tab mới, chuột giữa, Ctrl+click)
-//     không có sessionStorage → hỏi tab đang đăng nhập, nhận lại phiên.
+// bao giờ ra khỏi trình duyệt hay sang máy khác). Phiên nằm ở localStorage nên tab
+// mới tự đọc được; kênh chỉ dùng cho:
 //   - 'logout': một tab đăng xuất (hoặc hết hạn / 401) thì mọi tab đăng xuất theo.
-//   - 'activity': thao tác ở tab nào cũng tính là "còn người dùng" cho đồng hồ idle.
-// Đóng hết tab thì không còn ai trả lời → mở lại phải đăng nhập.
-export type SessionMsg =
-  | { type: 'request' }
-  | { type: 'session'; token: string; user: unknown; expiresAt: string | null }
-  | { type: 'logout' }
-  | { type: 'activity' }
+//   - 'activity': thao tác ở tab nào cũng tính là "còn người dùng" cho đồng hồ idle
+//     (chỉ có tác dụng khi bật tự thoát).
+export type SessionMsg = { type: 'logout' } | { type: 'activity' }
 
 let channel: BroadcastChannel | null | undefined
 

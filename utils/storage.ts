@@ -4,13 +4,12 @@ export const USER_KEY = 'the_user'
 // proactively end an expired session instead of waiting for the next 401.
 export const EXPIRES_KEY = 'the_expires'
 
-// Phiên đăng nhập CHỈ nằm trong sessionStorage (mất khi đóng tab/trình duyệt) —
-// máy xưởng dùng chung, không được để tài khoản vận hành "dính" lại ở máy.
-// Trước 21/12 phiên nằm ở localStorage (72h): vẫn xoá khoá cũ ở đây để máy đã
-// từng đăng nhập bản cũ không còn token nào sót lại (KHÔNG chuyển sang phiên mới).
+// Phiên đăng nhập nằm ở localStorage: bền qua đóng trình duyệt, dùng chung giữa các tab
+// (anh Kiên 22/12: mỗi máy giữ mặc định tài khoản của chức năng, không tự đăng xuất).
+// Chỉ nút Đăng xuất, hết hạn token (EXPIRES_KEY) hoặc 401 mới xoá phiên.
 export const SESSION_KEYS = [TOKEN_KEY, USER_KEY, EXPIRES_KEY] as const
 
-export function purgeLegacyLocalSession() {
+export function removeStoredSession() {
   try {
     SESSION_KEYS.forEach((k) => localStorage.removeItem(k))
   } catch {

@@ -1,7 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
-  // Internal ops dashboard behind JWT login — SPA mode keeps the token in sessionStorage
+  // Internal ops dashboard behind JWT login — SPA mode keeps the token in localStorage
   // handling simple and avoids SSR hydration concerns for an authenticated tool.
   ssr: false,
   // Tắt Nuxt DevTools trong dev: overlay + client plugin của devtools làm nặng
@@ -84,9 +84,9 @@ export default defineNuxtConfig({
       // window.location.origin — in từ máy dev sẽ ra http://localhost:3001 và
       // điện thoại quét vào không tới đâu. Đổi bằng NUXT_PUBLIC_APP_BASE_URL
       // lúc build nếu domain thay đổi.
-      // Tự đăng xuất sau N phút không thao tác (máy xưởng dùng chung). Mặc định 30.
-      // Đổi bằng NUXT_PUBLIC_IDLE_LOGOUT_MINUTES (đọc lúc build, và lúc chạy nếu chạy server Nitro).
-      idleLogoutMinutes: Number(process.env.NUXT_PUBLIC_IDLE_LOGOUT_MINUTES) || 720,
+      // Tự đăng xuất sau N phút không thao tác. Mặc định 0 = TẮT (anh Kiên 22/12: máy giữ
+      // đăng nhập). Bật lại bằng NUXT_PUBLIC_IDLE_LOGOUT_MINUTES (đọc lúc build, và lúc chạy nếu chạy server Nitro).
+      idleLogoutMinutes: Number(process.env.NUXT_PUBLIC_IDLE_LOGOUT_MINUTES) || 0,
 
       appBaseUrl: process.env.NUXT_PUBLIC_APP_BASE_URL ?? 'https://fulfillment.bacgiangdecor.com',
     },

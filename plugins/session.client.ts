@@ -1,16 +1,14 @@
 import { useAuthStore } from '~/stores/auth'
 import { useToastStore } from '~/stores/toast'
+import { TOKEN_KEY } from '~/utils/storage'
 import { postSession, sessionChannel, type SessionMsg } from '~/utils/sessionChannel'
 
 // Session lifecycle guard (client-only). Runs after auth.client.ts has restored
 // the session and covers:
-//   1. Idle timeout   — sign out after N minutes of no user activity (mouse, key,
-//      scanner keydown, touch, scroll). N = NUXT_PUBLIC_IDLE_LOGOUT_MINUTES (mặc
-//      định 30). Một phút trước đó hiện thông báo "Sắp tự đăng xuất".
+//   1. Idle timeout   — CHỈ khi bật (NUXT_PUBLIC_IDLE_LOGOUT_MINUTES > 0; mặc định
+//      0 = tắt, không toast cảnh báo). Bật thì một phút trước đó hiện "Sắp tự đăng xuất".
 //   2. Expiry sweep   — sign out the moment the stored token passes expires_at.
-//   3. Cross-tab sync — đăng xuất ở tab nào thì mọi tab đăng xuất; tab mới mở xin
-//      phiên từ tab cũ; thao tác ở tab nào cũng tính là còn hoạt động (BroadcastChannel,
-//      vì sessionStorage không chia sẻ giữa các tab).
+//   3. Cross-tab sync — đăng xuất ở tab nào thì mọi tab đăng xuất (BroadcastChannel).
 // It also revalidates the restored token against /api/me once on boot.
 
 const CHECK_INTERVAL_MS = 5 * 1000
@@ -28,7 +26,9 @@ export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig()
 
   const minutes = Number(config.public.idleLogoutMinutes)
-  const idleLimitMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : 720) * 60 * 1000
+  // 0 / rỗng / không hợp lệ = TẮT tự thoát do không thao tác (mặc định từ 22/12).
+  const idleEnabled = Number.isFinite(minutes) && minutes > 0
+  const idleLimitMs = idleEnabled ? minutes * 60 * 1000 : Infinity
   // Giới hạn rất ngắn (test) thì báo trước tối đa một nửa thời gian.
   const warnMs = Math.min(WARN_BEFORE_MS, idleLimitMs / 2)
 
@@ -45,7 +45,7 @@ export default defineNuxtPlugin(() => {
     const now = Date.now()
     lastActivity = now
     if (warnToast !== null) dismissWarn()
-    if (auth.isAuthenticated && now - lastBroadcast >= ACTIVITY_BROADCAST_MS) {
+    if (idleEnabled && auth.isAuthenticated && now - lastBroadcast >= ACTIVITY_BROADCAST_MS) {
       lastBroadcast = now
       postSession({ type: 'activity' })
     }
@@ -74,6 +74,7 @@ export default defineNuxtPlugin(() => {
     if (!auth.isAuthenticated) return dismissWarn()
     if (auth.isExpired()) return endSession('expired')
     const idle = Date.now() - lastActivity
+    if (!idleEnabled) return
     if (idle >= idleLimitMs) return endSession('idle')
     if (idle >= idleLimitMs - warnMs && warnToast === null) {
       warnToast = toast.info('Sắp tự đăng xuất do không hoạt động. Thao tác bất kỳ để ở lại.', idleLimitMs - idle)
@@ -86,9 +87,7 @@ export default defineNuxtPlugin(() => {
   const onMsg = (ev: MessageEvent<SessionMsg>) => {
     const m = ev.data
     if (!m) return
-    if (m.type === 'request' && auth.isAuthenticated) {
-      postSession({ type: 'session', token: auth.token!, user: JSON.parse(JSON.stringify(auth.user)), expiresAt: auth.expiresAt })
-    } else if (m.type === 'logout' && auth.isAuthenticated) {
+    if (m.type === 'logout' && auth.isAuthenticated) {
       dismissWarn()
       auth.clear(false)
       toLogin(false)
@@ -98,6 +97,21 @@ export default defineNuxtPlugin(() => {
     }
   }
   ch?.addEventListener('message', onMsg)
+
+  // Phiên dùng chung qua localStorage: tab khác đăng xuất / đổi tài khoản thì tab này theo.
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key !== TOKEN_KEY) return
+    if (!ev.newValue) {
+      if (auth.isAuthenticated) {
+        dismissWarn()
+        auth.clear(false)
+        toLogin(false)
+      }
+    } else if (ev.newValue !== auth.token) {
+      auth.hydrate()
+    }
+  }
+  window.addEventListener('storage', onStorage)
 
   // Boot revalidation: confirm the restored token is still accepted. A rejected
   // token 401s inside refreshMe → the api.client interceptor clears + redirects.
@@ -123,6 +137,7 @@ export default defineNuxtPlugin(() => {
       clearInterval(timer)
       ACTIVITY_EVENTS.forEach((e) => window.removeEventListener(e, markActive))
       ch?.removeEventListener('message', onMsg)
+      window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisible)
     })
   }
