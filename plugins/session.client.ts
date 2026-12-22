@@ -28,7 +28,7 @@ export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig()
 
   const minutes = Number(config.public.idleLogoutMinutes)
-  const idleLimitMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60 * 1000
+  const idleLimitMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : 720) * 60 * 1000
   // Giới hạn rất ngắn (test) thì báo trước tối đa một nửa thời gian.
   const warnMs = Math.min(WARN_BEFORE_MS, idleLimitMs / 2)
 

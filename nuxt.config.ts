@@ -86,7 +86,7 @@ export default defineNuxtConfig({
       // lúc build nếu domain thay đổi.
       // Tự đăng xuất sau N phút không thao tác (máy xưởng dùng chung). Mặc định 30.
       // Đổi bằng NUXT_PUBLIC_IDLE_LOGOUT_MINUTES (đọc lúc build, và lúc chạy nếu chạy server Nitro).
-      idleLogoutMinutes: Number(process.env.NUXT_PUBLIC_IDLE_LOGOUT_MINUTES) || 30,
+      idleLogoutMinutes: Number(process.env.NUXT_PUBLIC_IDLE_LOGOUT_MINUTES) || 720,
 
       appBaseUrl: process.env.NUXT_PUBLIC_APP_BASE_URL ?? 'https://fulfillment.bacgiangdecor.com',
     },
