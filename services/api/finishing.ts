@@ -16,4 +16,16 @@ export const finishingApi = {
   // Số cho khối "Chuyển hoàn thiện" ở Tổng quan (anh Kiên 22/12): đếm toàn bộ ở server.
   summary: () => apiGet<FinishingSummary>('/api/finishing/summary'),
   scan: (code: string) => apiPost<FinishingScanResult>('/api/finishing/scan', { code }),
+  // Chuyển hàng loạt các tem đã tick (anh Kiên 22/12): cùng luật quét từng tem, tối
+  // đa FINISHING_BULK_LIMIT tem/lần; tem lỗi bị bỏ qua kèm lý do.
+  bulk: (itemIds: number[]) => apiPost<FinishingBulkResult>('/api/finishing/bulk', { item_ids: itemIds }),
+}
+
+export const FINISHING_BULK_LIMIT = 500
+
+export interface FinishingBulkResult {
+  requested: number
+  transferred: number
+  items: FinishingScanResult[]
+  failed: { item_id: number; item_code?: string; code: string; message: string }[]
 }

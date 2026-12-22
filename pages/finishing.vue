@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { finishingApi } from '~/services/api'
+import { FINISHING_BULK_LIMIT, type FinishingBulkResult } from '~/services/api/finishing'
+import { useConfirm } from '~/composables/useConfirm'
+import { useToastStore } from '~/stores/toast'
 import type { FinishingBoard, FinishingScanResult } from '~/types'
 import { useAuthStore } from '~/stores/auth'
 import { ApiError, errorMessage } from '~/utils/api-error'
@@ -44,6 +47,59 @@ watch(site, () => void load())
 
 const waiting = computed(() => board.value?.waiting_at_cut ?? [])
 const today = computed(() => board.value?.transferred_today ?? [])
+
+// ---- Chọn nhiều rồi chuyển hàng loạt (anh Kiên 22/12: dồn hơn trăm tem ở khu cắt) ----
+// Danh sách "Còn ở khu cắt" tải trọn (tối đa 500, theo ô lọc xưởng) nên "chọn tất cả"
+// là mọi dòng đang hiện. Làm mới định kỳ: bỏ khỏi lựa chọn dòng không còn trong danh sách.
+const toast = useToastStore()
+const selected = ref<Set<number>>(new Set())
+const selectedCount = computed(() => waiting.value.filter((r) => selected.value.has(r.item_id)).length)
+const allSelected = computed(() => waiting.value.length > 0 && selectedCount.value === waiting.value.length)
+watch(waiting, (rows) => {
+  const live = new Set(rows.map((r) => r.item_id))
+  const next = new Set([...selected.value].filter((id) => live.has(id)))
+  if (next.size !== selected.value.size) selected.value = next
+})
+watch(site, () => (selected.value = new Set()))
+function toggleRow(id: number) {
+  const next = new Set(selected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selected.value = next
+}
+function toggleAll() {
+  selected.value = allSelected.value ? new Set() : new Set(waiting.value.map((r) => r.item_id))
+}
+const bulkBusy = ref(false)
+const bulkResult = ref<FinishingBulkResult | null>(null)
+async function bulkTransfer() {
+  const rows = waiting.value.filter((r) => selected.value.has(r.item_id))
+  if (!rows.length || bulkBusy.value) return
+  if (rows.length > FINISHING_BULK_LIMIT) {
+    toast.error(`Mỗi lần chuyển tối đa ${FINISHING_BULK_LIMIT} tem, đang chọn ${rows.length}`)
+    return
+  }
+  const ok = await useConfirm().confirm({
+    title: 'Chuyển sang hoàn thiện',
+    message: `Chuyển ${rows.length} tem sang khu hoàn thiện? Hệ thống ghi bạn là người chuyển, lúc này. Tem nào không hợp lệ sẽ bị bỏ qua và báo lý do.`,
+    confirmText: `Chuyển ${rows.length} tem`,
+    items: rows.map((r) => `${r.item_code} · đơn ${r.order_code} · ${r.sku_code}`),
+  })
+  if (!ok) return
+  bulkBusy.value = true
+  try {
+    const { data } = await finishingApi.bulk(rows.map((r) => r.item_id))
+    bulkResult.value = data
+    selected.value = new Set()
+    if (data.failed.length) toast.error(`Đã chuyển ${data.transferred}/${data.requested} tem, ${data.failed.length} tem lỗi`)
+    else toast.success(`Đã chuyển ${data.transferred} tem sang hoàn thiện`)
+  } catch (e) {
+    toast.error(errorMessage(e))
+  } finally {
+    bulkBusy.value = false
+    void load()
+  }
+}
 
 function ago(iso?: string | null): string {
   if (!iso) return '—'
@@ -211,6 +267,28 @@ onBeforeUnmount(() => clearInterval(timer))
       {{ loadError }}
     </p>
 
+    <div
+      v-if="bulkResult"
+      class="mb-4 rounded-xl border-2 px-4 py-3"
+      :class="
+        bulkResult.failed.length
+          ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-100'
+          : 'border-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-100'
+      "
+    >
+      <div class="flex items-start justify-between gap-3">
+        <p class="text-base font-semibold">
+          Đã chuyển {{ bulkResult.transferred }}/{{ bulkResult.requested }} tem sang hoàn thiện<template v-if="bulkResult.failed.length">, {{ bulkResult.failed.length }} tem không chuyển được:</template>
+        </p>
+        <button class="btn-secondary px-2 py-1 text-xs" @click="bulkResult = null">Đóng</button>
+      </div>
+      <ul v-if="bulkResult.failed.length" class="mt-2 max-h-48 space-y-1 overflow-y-auto text-sm">
+        <li v-for="f in bulkResult.failed" :key="f.item_id">
+          <span class="font-mono font-semibold">{{ f.item_code || `#${f.item_id}` }}</span>: {{ f.message }}
+        </li>
+      </ul>
+    </div>
+
     <div class="grid gap-5 2xl:grid-cols-2">
       <!-- Còn ở khu cắt -->
       <div class="card overflow-hidden">
@@ -224,6 +302,19 @@ onBeforeUnmount(() => clearInterval(timer))
           <table class="min-w-full divide-y divide-border">
             <thead class="bg-muted">
               <tr>
+                <th v-if="canScan" class="table-th w-12">
+                  <label class="flex h-11 w-11 cursor-pointer items-center justify-center" :title="`Chọn tất cả ${waiting.length} tem`">
+                    <input
+                      type="checkbox"
+                      class="h-6 w-6 cursor-pointer rounded accent-primary"
+                      :checked="allSelected"
+                      :indeterminate.prop="selectedCount > 0 && !allSelected"
+                      :disabled="!waiting.length || bulkBusy"
+                      aria-label="Chọn tất cả tem còn ở khu cắt"
+                      @change="toggleAll"
+                    />
+                  </label>
+                </th>
                 <th class="table-th">Mã tem</th>
                 <th class="table-th">Đơn</th>
                 <th class="table-th">SKU</th>
@@ -234,7 +325,19 @@ onBeforeUnmount(() => clearInterval(timer))
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="r in waiting" :key="r.item_id">
+              <tr v-for="r in waiting" :key="r.item_id" :class="selected.has(r.item_id) ? 'bg-primary/5' : ''">
+                <td v-if="canScan" class="table-td py-0">
+                  <label class="flex h-11 w-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      class="h-6 w-6 cursor-pointer rounded accent-primary"
+                      :checked="selected.has(r.item_id)"
+                      :disabled="bulkBusy"
+                      :aria-label="`Chọn tem ${r.item_code}`"
+                      @change="toggleRow(r.item_id)"
+                    />
+                  </label>
+                </td>
                 <td class="table-td font-mono font-semibold">{{ r.item_code }}</td>
                 <td class="table-td">
                   <NuxtLink :to="`/orders/${r.order_id}`" class="font-mono text-primary hover:underline">{{ r.order_code }}</NuxtLink>
@@ -248,7 +351,7 @@ onBeforeUnmount(() => clearInterval(timer))
                 </td>
               </tr>
               <tr v-if="!waiting.length && !loading">
-                <td colspan="7" class="table-td py-8 text-center text-muted-foreground">Khu cắt không còn món nào chờ chuyển.</td>
+                <td :colspan="canScan ? 8 : 7" class="table-td py-8 text-center text-muted-foreground">Khu cắt không còn món nào chờ chuyển.</td>
               </tr>
             </tbody>
           </table>
@@ -293,6 +396,21 @@ onBeforeUnmount(() => clearInterval(timer))
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+    <!-- Thanh hành động dính đáy (điện thoại anh Kiên dùng một tay) -->
+    <div v-if="canScan && selectedCount > 0" class="h-24" aria-hidden="true" />
+    <div
+      v-if="canScan && selectedCount > 0"
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-3 pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
+      style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
+    >
+      <div class="mx-auto flex max-w-3xl items-center gap-2">
+        <button class="btn-secondary h-12 shrink-0 px-3" :disabled="bulkBusy" @click="selected = new Set()">Bỏ chọn</button>
+        <button class="btn-primary h-12 flex-1 text-base font-semibold" :disabled="bulkBusy" @click="bulkTransfer">
+          <UiSpinner v-if="bulkBusy" :size="16" /><UiIcon v-else name="chevron-right" :size="18" />
+          Chuyển {{ selectedCount }} tem sang hoàn thiện
+        </button>
       </div>
     </div>
   </div>
